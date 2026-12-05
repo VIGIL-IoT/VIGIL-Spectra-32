@@ -8,7 +8,7 @@
 
 The engineering problem is to make selected IoT security behaviors inspectable and repeatable on a low-cost development path without confusing a host-side model with physical-device evidence. The current software model makes command/state behavior available before a board is required. The repository does not claim that a browser simulator replaces hardware testing, or that its profile labels implement actual security controls.
 
-The current gap is project-specific: dashboard scenarios, a standalone node model, and future firmware need a traceable boundary and repeatable verification path. The current console scenarios are not connected to the standalone node or firmware, and only the Python HTTP routes have deterministic local route tests. No experiment has been run.
+The current gap is project-specific: dashboard scenarios, a standalone node model, and future firmware need a traceable boundary and repeatable verification path. Console and Chaos scenarios remain session-local. The Local Edge Gateway adds a separate read-only path for Python Virtual Node telemetry. No experiment has been run.
 
 ## Users and use cases
 
@@ -29,6 +29,7 @@ The current gap is project-specific: dashboard scenarios, a standalone node mode
 | O-6: Validate the ESP32 implementation | Build, flash, and compare a declared firmware commit on a documented board and isolated lab | Future evidence; not met today |
 | O-7: Teach fault containment and recovery without requiring hardware | Run one of eight bounded deterministic scenarios and inspect its lifecycle, status, and comparison in a Streamlit session | `data/chaos_scenarios.py`, `services/chaos_simulator.py`, `tests/test_chaos_simulator.py`, dashboard AppTest |
 | O-8: Keep model outputs separate from experimental evidence | Label all Chaos outputs as behavioral simulation and document definitions and limits for each score/metric | Chaos Lab UI, `docs/CHAOS_LAB.md`, EXP-02 protocol |
+| O-9: Make local Virtual Node telemetry observable end to end | Validate and store versioned MQTT telemetry, expose a read-only loopback API, and display its source and history in Streamlit | `services/edge_gateway.py`, `services/gateway_client.py`, Gateway view, gateway tests |
 
 The objectives do not imply measured effectiveness. O-6 is a future validation goal.
 
@@ -43,6 +44,7 @@ The objectives do not imply measured effectiveness. O-6 is a future validation g
 - A classic ESP32 ESP-IDF reference implementation in source form.
 - Written replay and T800 experimental protocols; these protocols have no associated run results.
 - A separate eight-scenario Chaos Lab that models failure, detection, degradation, and recovery in the Streamlit session. It has no physical or network backend.
+- A separate local Edge Gateway that validates the Python Virtual Node telemetry schema, persists bounded SQLite history and alerts, and serves a read-only loopback API to the Streamlit Gateway view.
 - GitHub Pages publication of a static Archify research workflow diagram.
 
 ### Partly implemented or not yet verified
@@ -51,6 +53,7 @@ The objectives do not imply measured effectiveness. O-6 is a future validation g
 - The ESP-IDF source builds for classic `esp32` in CI, but no flash, board test, or parity run is recorded.
 - Chaos Lab scenarios, profile plans, metric calculations, and the Streamlit view are unit/smoke-tested. No physical fault injection or empirical resilience run is recorded.
 - Physical chip classification is unit-tested with mocked esptool output; no physical probe is recorded in the repository.
+- The Edge Gateway code and focused tests are present on the feature branch; hosted CI and broker-backed integration evidence are pending for this change.
 - The current Python app and tests were run on Python 3.14.7. The declared support range is Python 3.12 through 3.14; CI covers all three minor versions.
 
 ### Out of scope for the current release
@@ -58,7 +61,7 @@ The objectives do not imply measured effectiveness. O-6 is a future validation g
 - Sending attack traffic from the Streamlit dashboard or controlling physical GPIO from browser scenarios.
 - General-purpose scanning, flooding, brute-force, firmware-write, radio attack, or public-network testing tools.
 - Exact reproduction of REPLIOT or T800 without their documented artifacts, environments, hardware, and run evidence.
-- Production security, safety certification, multi-user persistent storage, cloud device management, or real-time device telemetry.
+- Production security, safety certification, multi-user storage, cloud device management, or physical-device telemetry.
 - Claims about commercial products or security improvement based only on the UI model.
 - Executing a Chaos Lab fault on a process, network, broker, serial device, firmware image, or GPIO.
 
@@ -78,6 +81,9 @@ The objectives do not imply measured effectiveness. O-6 is a future validation g
 | FR-12 | Advance a bounded Chaos lifecycle from a non-blocking Streamlit timer; keep logical time directly controllable for deterministic tests. |
 | FR-13 | Compare Vulnerable and Hardened profile behavior and emit explicitly modeled availability, operation, recovery, retry, restart, and score metrics. |
 | FR-14 | Keep Chaos experiments session-local and prohibit network, process, serial, firmware, and GPIO effects. |
+| FR-15 | Publish a bounded versioned telemetry schema from the Python Virtual Node to the loopback broker while preserving its status topic. |
+| FR-16 | Validate telemetry, retain bounded device history and explainable alerts in local SQLite, and serve read-only loopback API routes. |
+| FR-17 | Display local gateway data in a separate Streamlit view, distinguish unavailable from empty, and provide CSV export without sending commands. |
 
 ## Nonfunctional requirements
 
@@ -93,6 +99,7 @@ The objectives do not imply measured effectiveness. O-6 is a future validation g
 | NFR-08 | Dashboard colors and typography follow `docs/BRAND.md`; bundled fonts load locally so the UI does not depend on third-party font requests. |
 | NFR-09 | Version and validate the session state so a stale Streamlit session resets safely after a schema change. |
 | NFR-10 | Keep the Chaos timeline bounded to 60 events and the scenario catalog fixed and deterministic; custom inputs are range-limited. |
+| NFR-11 | Bound telemetry payloads, API limits, device count, and retained records; bind the unauthenticated gateway and broker to loopback only. |
 
 ## Technical stack
 
@@ -104,6 +111,7 @@ The objectives do not imply measured effectiveness. O-6 is a future validation g
 | Table/chart data | pandas 3.0.0 | In-memory counter chart |
 | Image support | Pillow 13.0.0 | Streamlit transitive dependency; explicitly pinned to the patched compatible release |
 | MQTT client | Paho MQTT 2.1.0 | Separate virtual node, MQTT 3.1.1 client protocol |
+| Local storage | Python `sqlite3` | Bounded telemetry and alert history on the gateway host only |
 | USB serial | pySerial 3.5 | Host-side port discovery |
 | Chip probe | esptool 5.6.0 | Explicit classic/other ESP identification |
 | Broker | Mosquitto | Optional local broker; the CI integration job uses Ubuntu 24.04's package |
@@ -116,7 +124,7 @@ The objectives do not imply measured effectiveness. O-6 is a future validation g
 | Python lint | Ruff 0.17.3 | Correctness-focused E4/E7/E9/F checks in CI |
 | Diagram renderer | Archify 3.2.0 at pinned commit `208acba8d412335185b2056fedf54b3405df43fb` | Workflow diagram generation |
 
-There is no database, application persistence layer, ML framework, sensor, or physical measurement device in the current prototype.
+SQLite persistence exists only in the local Edge Gateway. There is no cloud database, ML framework, sensor, or physical measurement device in the current prototype.
 
 ## Assumptions and constraints
 
@@ -124,11 +132,11 @@ There is no database, application persistence layer, ML framework, sensor, or ph
 |---|---|---|
 | A-01 | Vulnerable node and Mosquitto examples run only on owned software or an explicitly authorized isolated lab. | [Safety and data handling](SAFETY_AND_DATA.md); revisit before any network-facing test. |
 | A-02 | The drawing represents a generic classic ESP32-WROOM-32 style board. Exact board and revision are unknown, so it is not a wiring pinout. | [Hardware reference](hardware-references.md); replace this assumption after recording the board model and verifying its official pinout. |
-| A-03 | The local Python node, security dashboard, Chaos Lab, and firmware are separate execution paths. | [Architecture](architecture.md), source module boundaries, and session-only scenario tests. Revisit before connecting these paths. |
+| A-03 | The local Python node and Edge Gateway form a software telemetry path; Console and Chaos remain session-local, and firmware remains separate. | [Architecture](architecture.md), gateway tests, and session-only scenario tests. Revisit before adding a physical telemetry agent. |
 | A-04 | No device credentials, public broker, or Internet-connected hardware target is assumed. | [Safety and data handling](SAFETY_AND_DATA.md); review before deploying any broker or firmware outside loopback. |
 | A-05 | USB discovery and chip identification run on the host executing Python. A hosted browser application cannot inspect USB devices attached to the user's computer. | `services/hardware.py` and [architecture](architecture.md); revisit if a local agent or browser serial workflow is added. |
 | A-06 | Simulation outputs are educational behavior-model values, not physical measurements or security-effectiveness evidence. | [Methodology](methodology.md), [benchmark plan](benchmarks.md), and the experiment protocols; revisit only after calibrated, reproducible lab runs. |
 
 ## Maturity
 
-Current classification: **prototype / v0.3.0 software behavior model**. The dashboard and deterministic Chaos transitions have automated smoke/unit coverage. The standalone HTTP API has local route tests and MQTT integration is exercised against loopback Mosquitto in CI. Chaos outputs are not resilience measurements; physical firmware behavior and experiments remain unverified.
+Current release base: **v0.3.0**. The Local Edge Gateway is an unreleased software milestone on the feature branch. It has focused local tests; hosted CI and broker-backed integration evidence for this branch are pending. Gateway telemetry is from the Python software model only. Chaos outputs are not resilience measurements; physical firmware behavior and experiments remain unverified.

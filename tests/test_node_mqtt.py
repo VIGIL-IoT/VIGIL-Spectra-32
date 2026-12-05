@@ -15,6 +15,7 @@ from pathlib import Path
 import paho.mqtt.client as mqtt
 from paho.mqtt.enums import CallbackAPIVersion
 
+from services.edge_gateway import MqttTelemetrySubscriber, TelemetryStore
 from simulator.vulnerable.basic_node import COMMAND_TOPIC, STATUS_TOPIC, MqttLink, VirtualNode
 
 
@@ -42,8 +43,16 @@ class NodeMqttIntegrationTests(unittest.TestCase):
             connect_failed = threading.Event()
             status_messages: queue.Queue[str] = queue.Queue()
             mqtt_link: MqttLink | None = None
+            gateway_store: TelemetryStore | None = None
+            gateway: MqttTelemetrySubscriber | None = None
             try:
                 self._wait_for_broker(broker, broker_port)
+                gateway_store = TelemetryStore(
+                    Path(temp_dir) / "gateway.sqlite3",
+                    command_rate_threshold_per_minute=1000,
+                )
+                gateway = MqttTelemetrySubscriber("127.0.0.1", broker_port, gateway_store)
+                gateway.start()
 
                 def on_connect(
                     client: mqtt.Client,
@@ -85,16 +94,23 @@ class NodeMqttIntegrationTests(unittest.TestCase):
                 self.assertFalse(connect_failed.is_set(), "status subscriber connection was rejected")
 
                 node = VirtualNode()
-                mqtt_link = MqttLink(node, host="127.0.0.1", port=broker_port)
+                mqtt_link = MqttLink(
+                    node,
+                    host="127.0.0.1",
+                    port=broker_port,
+                    telemetry_interval_seconds=0.1,
+                )
                 mqtt_link.start()
                 self.assertEqual(self._next_status(status_messages), "OFF")
                 self.assertTrue(node.snapshot()["mqtt_connected"])
+                self._wait_for_gateway_commands(gateway_store, 0)
 
                 publish = subscriber.publish(COMMAND_TOPIC, payload="ON", qos=0, retain=False)
                 self.assertEqual(publish.rc, mqtt.MQTT_ERR_SUCCESS)
                 self.assertEqual(self._next_status(status_messages), "ON")
                 self.assertEqual(node.snapshot()["led"], "ON")
                 self.assertEqual(node.snapshot()["commands_applied"], 1)
+                self._wait_for_gateway_commands(gateway_store, 1)
 
                 invalid_publish = subscriber.publish(COMMAND_TOPIC, payload="TOGGLE", qos=0, retain=False)
                 self.assertEqual(invalid_publish.rc, mqtt.MQTT_ERR_SUCCESS)
@@ -110,9 +126,16 @@ class NodeMqttIntegrationTests(unittest.TestCase):
                 self.assertEqual(self._next_status(status_messages), "OFF")
                 self.assertEqual(node.snapshot()["led"], "OFF")
                 self.assertEqual(node.snapshot()["commands_applied"], 3)
+                latest = self._wait_for_gateway_commands(gateway_store, 3)
+                self.assertEqual(latest["runtime"], "software-simulation")
+                self.assertEqual(latest["software_model_version"], "virtual-node/0.4.0")
             finally:
                 if mqtt_link is not None:
                     mqtt_link.close()
+                if gateway is not None:
+                    gateway.close()
+                if gateway_store is not None:
+                    gateway_store.close()
                 subscriber.disconnect()
                 subscriber.loop_stop()
                 broker.terminate()
@@ -143,6 +166,18 @@ class NodeMqttIntegrationTests(unittest.TestCase):
     @staticmethod
     def _next_status(messages: queue.Queue[str]) -> str:
         return messages.get(timeout=5)
+
+    @staticmethod
+    def _wait_for_gateway_commands(store: TelemetryStore | None, expected: int) -> dict[str, object]:
+        if store is None:
+            raise AssertionError("gateway store was not created")
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            for record in store.list_telemetry(limit=20):
+                if record["commands_applied"] == expected:
+                    return record
+            time.sleep(0.05)
+        raise AssertionError(f"gateway did not store telemetry with commands_applied={expected}")
 
 
 if __name__ == "__main__":

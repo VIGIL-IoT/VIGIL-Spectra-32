@@ -2,6 +2,25 @@
 
 This file records versioned project changes and verification scope. It is not a research-results log. Released source snapshots and assets are available from [GitHub Releases](https://github.com/VIGIL-IoT/VIGIL-Spectra-32/releases).
 
+## [Unreleased]
+
+### Added
+
+- Versioned software telemetry from the Python Virtual Node, a loopback MQTT-to-SQLite Edge Gateway, bounded device history and explainable alerts, read-only local API routes, and a separate Streamlit Gateway view with CSV export.
+- Edge Gateway setup and safety documentation. The path reports software-model telemetry only and does not connect dashboard controls to device commands.
+
+### Fixed
+
+- Close HTTP error response streams after translating gateway errors into the dashboard's unavailable state.
+
+### Verification status
+
+- Local verification passed: Ruff, compileall, documentation hygiene, 70 unit and dashboard tests (one Mosquitto-dependent integration skipped because the broker is not installed locally), and pip-audit. Hosted CI and broker-backed integration evidence remain pending.
+
+### Limitations
+
+- The gateway is unauthenticated and unencrypted on loopback, and it ingests only the Python simulation schema. It does not provide ESP-IDF telemetry, physical-device monitoring, or hardware-in-loop evidence.
+
 ## [0.3.0] - 2026-11-02
 
 ### Added
