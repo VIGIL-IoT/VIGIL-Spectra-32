@@ -44,6 +44,7 @@ def fetch_gateway_snapshot(
                 raise GatewayUnavailable("Local gateway returned an unexpected content type")
             body = response.read(MAX_SNAPSHOT_BYTES + 1)
     except HTTPError as exc:
+        exc.close()
         raise GatewayUnavailable("Local gateway is unavailable or returned an error") from exc
     except (URLError, TimeoutError, OSError) as exc:
         raise GatewayUnavailable("Local gateway is unavailable") from exc

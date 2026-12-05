@@ -65,6 +65,8 @@ class GatewayClientTests(unittest.TestCase):
         with patch("services.gateway_client.urlopen", side_effect=response):
             with self.assertRaises(GatewayUnavailable):
                 fetch_gateway_snapshot()
+        self.assertIsNotNone(response.fp)
+        self.assertTrue(response.fp.closed)
 
     def test_rejects_non_json_malformed_and_oversized_responses(self) -> None:
         invalid_responses = (
