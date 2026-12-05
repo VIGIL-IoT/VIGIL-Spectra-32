@@ -3,7 +3,8 @@
 ## Current implementation
 
 - Streamlit scenarios operate on one browser session's in-memory state. State is not persisted across restarts or shared across users.
-- The Streamlit console does not connect to the standalone Python node, its REST API, an MQTT broker, or the physical firmware. The dashboard chart is session-model counters, not live device telemetry.
+- Console and Chaos views do not connect to the standalone node, broker, or physical firmware. The separate Gateway view reads a local Edge Gateway snapshot and labels Virtual Node data as software-model telemetry.
+- Streamlit Community Cloud cannot access local services or USB ports on a user's computer. Its Gateway view reports unavailable unless a gateway runs inside the same host environment; it never substitutes simulated or physical results.
 - The virtual board is a representative ESP32 DevKit-style illustration. Pin labeling and board revisions can differ; it is not a schematic or wiring guide.
 - USB discovery runs on the host that runs Python. Streamlit Cloud cannot enumerate USB hardware attached to a user's computer. Chip identification needs an explicit click, may reset the board, and has only mocked-output unit tests in this repo.
 - The session's Hardened profile changes modeled flags and outcomes. It is not a real implementation of authentication, TLS, ACLs, replay protection, secure boot, flash encryption, OTA signature checks, rate limiting, or UART lockdown.
@@ -21,12 +22,23 @@
 - HTTP route tests use a fake MQTT publisher. A separate integration test verifies MQTT commands and status with a local Mosquitto process in CI; a local developer broker run was not performed in the audit.
 - The model accepts repeated valid `ON`/`OFF` messages. Its command counter observes repeats; it does not prevent replay.
 - The node is an application-level behavior model. It does not emulate ESP32 radio, lwIP, GPIO timing, CPU, RAM, flash, or power.
+- MQTT telemetry contains model-observable state, a virtual command count, uptime, and software provenance. It does not report heap, RSSI, reset reason, task health, sensor values, or firmware version.
+
+## Local Edge Gateway
+
+- The gateway and its HTTP API bind to loopback and have no authentication or TLS. Do not expose them or the anonymous broker on a LAN or public interface.
+- The gateway currently accepts the version 1 software-simulation telemetry schema only. ESP-IDF firmware and physical devices do not publish this schema in this milestone.
+- SQLite records are local and persistent, but are not encrypted at rest, shared across processes beyond the local service, or backed up. The configured record caps bound telemetry and alert rows; device IDs are limited to 64.
+- The command-rate rule estimates counter change using gateway receive time between telemetry samples. With a 5-second default interval it is coarse, threshold-based, and not a false-positive-tested IDS or proof of an attack.
+- Sequence and boot-session checks are local consistency rules. They are not authenticated replay protection and cannot establish message origin.
+- The serial inventory endpoint lists ports on the gateway host only. It does not open, reset, identify, or flash a device.
 
 ## Firmware and hardware
 
 - ESP-IDF 6.1 compiles the classic ESP32 target in CI, but the image has not been flashed or verified on a physical board. No sensor or calibrated measurement device was used in the audit.
 - The vulnerable firmware and lab broker lack application authentication and transport encryption. They are unsafe outside an isolated, owned lab.
 - The firmware's HTTP/MQTT output path is separate from dashboard controls. There is no browser-to-board attack command channel or physical event log view.
+- The gateway does not ingest structured serial events from firmware and does not collect physical telemetry. Current hardware identification remains a separate explicit host-side action.
 - The board/pin mapping requires validation against the exact physical board before wiring. Only a low-voltage LED with suitable current limiting is in the first hardware plan; no hazardous actuator is supported.
 - There is no separate hardened firmware implementation or validated comparison yet.
 

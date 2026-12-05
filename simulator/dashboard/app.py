@@ -79,6 +79,10 @@ hardware_module, _ = _current_module(
     "services.hardware",
     ("identify_esp_chip", "list_serial_ports"),
 )
+gateway_client_module, _ = _current_module(
+    "services.gateway_client",
+    ("GATEWAY_URL", "GatewayUnavailable", "fetch_gateway_snapshot"),
+)
 board_module, _ = _current_module("components.board", ("render_board",))
 
 BOARD_COMPONENTS = board_definition_module.BOARD_COMPONENTS
@@ -167,26 +171,34 @@ def render_topbar() -> None:
             unsafe_allow_html=True,
         )
     with nav:
-        normalize_widget_choice("active_view", ("Console", "Events", "Hardware", "Chaos Lab"), "Console")
+        views = ("Console", "Events", "Hardware", "Chaos Lab", "Gateway")
+        normalize_widget_choice("active_view", views, "Console")
         st.radio(
             "Primary view",
-            ("Console", "Events", "Hardware", "Chaos Lab"),
+            views,
             horizontal=True,
             label_visibility="collapsed",
             key="active_view",
         )
     with status:
-        threat = str(state["security"]["threat_level"])
-        st.markdown(
-            f"""
-            <div class="status-cluster">
-              <span class="status-chip"><i class="status-dot"></i>SESSION MODEL</span>
-              <span class="threat-chip {esc(threat.lower())}">THREAT {esc(threat)}</span>
-              <span class="sample-stamp">LIVE CONTROL OFF</span>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
+        if st.session_state.active_view == "Gateway":
+            st.markdown(
+                '<div class="status-cluster"><span class="status-chip"><i class="status-dot"></i>LOCAL GATEWAY</span>'
+                '<span class="sample-stamp">READ ONLY</span></div>',
+                unsafe_allow_html=True,
+            )
+        else:
+            threat = str(state["security"]["threat_level"])
+            st.markdown(
+                f"""
+                <div class="status-cluster">
+                  <span class="status-chip"><i class="status-dot"></i>SESSION MODEL</span>
+                  <span class="threat-chip {esc(threat.lower())}">THREAT {esc(threat)}</span>
+                  <span class="sample-stamp">LIVE CONTROL OFF</span>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
     st.markdown('<div class="topbar-rule"></div>', unsafe_allow_html=True)
 
 
@@ -211,6 +223,11 @@ def render_title(view: str) -> None:
             "SPECTRA-32 Chaos Lab",
             "Inject a bounded modeled fault, observe service impact, and compare recovery policies over simulated time.",
             "BEHAVIORAL MODEL · SESSION ONLY",
+        ),
+        "Gateway": (
+            "SPECTRA-32 Edge Gateway",
+            "Review telemetry received and stored by the local software gateway.",
+            "LOCAL SOFTWARE · READ ONLY",
         ),
     }
     title, description, scope = titles[view]
@@ -1001,6 +1018,137 @@ def render_chaos_availability_chart(chaos: dict[str, Any]) -> None:
     )
 
 
+@st.fragment(run_every="2s")
+def render_gateway_page() -> None:
+    st.markdown(
+        '<p class="data-boundary">This view reads local gateway records only. It does not send commands to a device.</p>',
+        unsafe_allow_html=True,
+    )
+    try:
+        snapshot = gateway_client_module.fetch_gateway_snapshot()
+    except gateway_client_module.GatewayUnavailable:
+        st.info(
+            "Local Edge Gateway is unavailable. Start the loopback broker, Virtual Node, and gateway on this computer."
+        )
+        st.code(
+            "mosquitto -c lab/simulation/mosquitto.conf\n"
+            "python simulator/vulnerable/basic_node.py\n"
+            "python -m services.edge_gateway",
+            language="powershell",
+        )
+        st.caption(
+            "A hosted Streamlit app cannot see USB devices or services running on your computer. "
+            "No physical telemetry is shown here."
+        )
+        return
+
+    devices = [item for item in snapshot["devices"] if isinstance(item, dict)]
+    telemetry = [item for item in snapshot["telemetry"] if isinstance(item, dict)]
+    alerts = [item for item in snapshot["alerts"] if isinstance(item, dict)]
+    latest = telemetry[0] if telemetry else {}
+    latest_uptime = latest.get("uptime_s")
+    uptime_label = f"{latest_uptime:.1f} s" if isinstance(latest_uptime, (int, float)) else "No data"
+
+    metric_columns = st.columns(4)
+    metric_columns[0].metric("Registered nodes", len(devices))
+    metric_columns[1].metric("Stored samples", len(telemetry))
+    metric_columns[2].metric("Gateway alerts", len(alerts))
+    metric_columns[3].metric("Latest virtual uptime", uptime_label)
+    st.caption(
+        "Source: local software gateway. These records come from the Python Virtual Node, not a physical ESP32."
+    )
+
+    with st.container(border=True, key="gateway_devices_panel"):
+        st.markdown(
+            f'<div class="panel-title"><h2>Device registry · {len(devices)} nodes</h2>'
+            '<span>LOCAL SOFTWARE</span></div>',
+            unsafe_allow_html=True,
+        )
+        device_rows = []
+        for device in devices:
+            latest_record = device.get("latest") if isinstance(device.get("latest"), dict) else {}
+            capabilities = device.get("capabilities")
+            device_rows.append(
+                {
+                    "Device": device.get("device_id", "unknown"),
+                    "Runtime": latest_record.get("runtime", "unknown"),
+                    "Software model version": latest_record.get("software_model_version", "unknown"),
+                    "Latest sequence": device.get("latest_sequence", "unknown"),
+                    "Last seen": device.get("last_seen", "unknown"),
+                    "Capabilities": ", ".join(str(item) for item in capabilities)
+                    if isinstance(capabilities, list)
+                    else "unknown",
+                }
+            )
+        if device_rows:
+            st.dataframe(pd.DataFrame(device_rows), hide_index=True, width="stretch")
+        else:
+            st.markdown('<div class="empty-state">No Virtual Node telemetry has arrived yet.</div>', unsafe_allow_html=True)
+
+    with st.container(border=True, key="gateway_telemetry_panel"):
+        st.markdown(
+            f'<div class="panel-title"><h2>Telemetry · {len(telemetry)} recent records</h2>'
+            '<span>REFRESHES EVERY 2 SECONDS</span></div>',
+            unsafe_allow_html=True,
+        )
+        if telemetry:
+            frame = pd.DataFrame(telemetry)
+            visible_columns = [
+                name
+                for name in (
+                    "received_at",
+                    "device_id",
+                    "sequence",
+                    "uptime_s",
+                    "led",
+                    "commands_applied",
+                    "mqtt_connected",
+                )
+                if name in frame.columns
+            ]
+            st.dataframe(frame[visible_columns], hide_index=True, width="stretch")
+            if {"received_at", "uptime_s", "commands_applied"}.issubset(frame.columns):
+                chart = frame[["received_at", "uptime_s", "commands_applied"]].copy()
+                chart["received_at"] = pd.to_datetime(chart["received_at"], errors="coerce", utc=True)
+                chart["uptime_s"] = pd.to_numeric(chart["uptime_s"], errors="coerce")
+                chart["commands_applied"] = pd.to_numeric(chart["commands_applied"], errors="coerce")
+                chart = chart.dropna().sort_values("received_at").set_index("received_at")
+                if not chart.empty:
+                    st.line_chart(chart, height=220)
+            st.download_button(
+                "Export telemetry CSV",
+                data=frame.to_csv(index=False).encode("utf-8"),
+                file_name="spectra-gateway-telemetry.csv",
+                mime="text/csv",
+                key="gateway_csv_export",
+            )
+        else:
+            st.markdown('<div class="empty-state">No telemetry records are stored yet.</div>', unsafe_allow_html=True)
+
+    with st.container(border=True, key="gateway_alerts_panel"):
+        st.markdown(
+            f'<div class="panel-title"><h2>Explainable gateway alerts · {len(alerts)}</h2>'
+            '<span>RULE OUTPUT, NOT A CONFIRMED ATTACK</span></div>',
+            unsafe_allow_html=True,
+        )
+        if alerts:
+            alert_rows = [
+                {
+                    "Time": item.get("received_at", "unknown"),
+                    "Device": item.get("device_id") or "unregistered",
+                    "Code": item.get("code", "unknown"),
+                    "Severity": item.get("severity", "unknown"),
+                    "Explanation": item.get("summary", ""),
+                }
+                for item in alerts
+            ]
+            st.dataframe(pd.DataFrame(alert_rows), hide_index=True, width="stretch")
+        else:
+            st.markdown('<div class="empty-state">No gateway rules have raised an alert.</div>', unsafe_allow_html=True)
+
+    st.caption(f"Gateway endpoint: {gateway_client_module.GATEWAY_URL}. Read-only API, bound to loopback.")
+
+
 @st.fragment(run_every=1)
 def render_chaos_lab() -> None:
     """Render controls and the non-blocking, session-local Chaos Lab run."""
@@ -1195,5 +1343,7 @@ elif view == "Events":
     render_events_page()
 elif view == "Hardware":
     render_hardware_page()
+elif view == "Gateway":
+    render_gateway_page()
 else:
     render_chaos_lab()

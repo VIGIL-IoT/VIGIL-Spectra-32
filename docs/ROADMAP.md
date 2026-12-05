@@ -44,6 +44,17 @@ Host process CPU and memory are properties of this computer-run simulator and mu
 
 **Exit:** code, documentation, and automated tests agree on the session-only model. This exit does not count as physical validation or evidence that the modeled defenses work on hardware.
 
+## Unreleased: Local software Edge Gateway
+
+- [x] Add bounded, versioned software telemetry to the Python Virtual Node while preserving the existing MQTT status flow.
+- [x] Validate telemetry received from the loopback broker and persist bounded device history and explainable alerts in local SQLite.
+- [x] Expose read-only loopback API routes and a separate Streamlit Gateway view with CSV export.
+- [x] Document source labeling, local service boundaries, limitations, and a four-terminal local setup.
+- [ ] Run the locked Python quality suite and hosted CI for this branch.
+- [ ] Verify the MQTT end-to-end path in the hosted Mosquitto integration job.
+
+**Boundary:** this is a software Virtual Node path. It does not provide ESP-IDF telemetry, physical-device data, device-side security controls, authenticated transport, or real-time measurements. Streamlit Community Cloud cannot reach services on a user's computer.
+
 ## v0.4: ESP32 hardware validation
 
 - [x] Build the vulnerable ESP-IDF baseline for classic `esp32` with the pinned ESP-IDF 6.1 CI workflow.

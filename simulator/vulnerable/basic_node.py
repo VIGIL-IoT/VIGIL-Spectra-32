@@ -6,7 +6,12 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import math
+import os
+import re
 import threading
+import time
+import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -15,10 +20,11 @@ from urllib.parse import parse_qs, urlsplit
 import paho.mqtt.client as mqtt
 from paho.mqtt.enums import CallbackAPIVersion
 
-
 COMMAND_TOPIC = "spectra/device01/cmd"
 STATUS_TOPIC = "spectra/device01/status"
+TELEMETRY_TOPIC = "spectra/device01/telemetry"
 WEB_ROOT = Path(__file__).resolve().parents[1] / "web"
+VIRTUAL_NODE_VERSION = "virtual-node/0.4.0"
 
 
 class VirtualNode:
@@ -26,6 +32,10 @@ class VirtualNode:
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
+        self._boot_id = uuid.uuid4().hex
+        self._started_at = time.monotonic()
+        commit = os.environ.get("SPECTRA_GIT_COMMIT", "unknown")
+        self._git_commit = commit.lower() if re.fullmatch(r"[0-9a-fA-F]{7,40}", commit) else "unknown"
         self._led_on = False
         self._mqtt_connected = False
         self._commands_applied = 0
@@ -38,6 +48,31 @@ class VirtualNode:
                 "commands_applied": self._commands_applied,
                 "runtime": "software-simulation",
             }
+
+    def telemetry_snapshot(self, sequence: int) -> dict[str, object]:
+        """Return model observations only, with gateway-contract provenance."""
+        if isinstance(sequence, bool) or not isinstance(sequence, int) or sequence < 1:
+            raise ValueError("telemetry sequence must be a positive integer")
+
+        with self._lock:
+            led = "ON" if self._led_on else "OFF"
+            mqtt_connected = self._mqtt_connected
+            commands_applied = self._commands_applied
+
+        return {
+            "schema_version": 1,
+            "device_id": "device01",
+            "boot_id": self._boot_id,
+            "sequence": sequence,
+            "uptime_s": round(max(0.0, time.monotonic() - self._started_at), 3),
+            "led": led,
+            "mqtt_connected": mqtt_connected,
+            "commands_applied": commands_applied,
+            "runtime": "software-simulation",
+            "software_model_version": VIRTUAL_NODE_VERSION,
+            "git_commit": self._git_commit,
+            "capabilities": ["virtual-led", "mqtt-status", "command-counter"],
+        }
 
     def set_mqtt_connected(self, connected: bool) -> None:
         with self._lock:
@@ -65,12 +100,29 @@ class VirtualNode:
 class MqttLink:
     """Connects the virtual node to a local Mosquitto broker."""
 
-    def __init__(self, node: VirtualNode, host: str, port: int) -> None:
+    def __init__(
+        self,
+        node: VirtualNode,
+        host: str,
+        port: int,
+        telemetry_interval_seconds: float = 5.0,
+    ) -> None:
+        if (
+            isinstance(telemetry_interval_seconds, bool)
+            or not isinstance(telemetry_interval_seconds, (int, float))
+            or not math.isfinite(telemetry_interval_seconds)
+            or telemetry_interval_seconds <= 0
+        ):
+            raise ValueError("telemetry interval must be a finite positive number")
         self._node = node
         self._host = host
         self._port = port
+        self._telemetry_interval_seconds = telemetry_interval_seconds
         self._stop = threading.Event()
         self._connect_thread: threading.Thread | None = None
+        self._telemetry_thread: threading.Thread | None = None
+        self._sequence = 0
+        self._sequence_lock = threading.Lock()
         self._loop_started = False
 
         self._client = mqtt.Client(
@@ -90,6 +142,16 @@ class MqttLink:
             daemon=True,
         )
         self._connect_thread.start()
+        self._telemetry_thread = threading.Thread(
+            target=self._publish_telemetry_periodically,
+            name="spectra32-telemetry",
+            daemon=True,
+        )
+        self._telemetry_thread.start()
+
+    def _publish_telemetry_periodically(self) -> None:
+        while not self._stop.wait(self._telemetry_interval_seconds):
+            self.publish_telemetry()
 
     def _connect_until_ready(self) -> None:
         while not self._stop.is_set():
@@ -129,6 +191,7 @@ class MqttLink:
         if result != mqtt.MQTT_ERR_SUCCESS:
             logging.warning("could not subscribe to %s: code=%s", COMMAND_TOPIC, result)
         self.publish_status()
+        self.publish_telemetry()
 
     def _on_disconnect(
         self,
@@ -171,10 +234,28 @@ class MqttLink:
         if result.rc != mqtt.MQTT_ERR_SUCCESS:
             logging.warning("could not publish MQTT state: code=%s", result.rc)
 
+    def publish_telemetry(self) -> bool:
+        if not self._node.snapshot()["mqtt_connected"]:
+            return False
+        with self._sequence_lock:
+            self._sequence += 1
+            sequence = self._sequence
+        payload = json.dumps(
+            self._node.telemetry_snapshot(sequence),
+            separators=(",", ":"),
+        ).encode("utf-8")
+        result = self._client.publish(TELEMETRY_TOPIC, payload, qos=0, retain=False)
+        if result.rc != mqtt.MQTT_ERR_SUCCESS:
+            logging.warning("could not publish telemetry: code=%s", result.rc)
+            return False
+        return True
+
     def close(self) -> None:
         self._stop.set()
         if self._connect_thread is not None:
             self._connect_thread.join(timeout=1)
+        if self._telemetry_thread is not None:
+            self._telemetry_thread.join(timeout=1)
         if self._loop_started:
             self._client.disconnect()
             self._client.loop_stop()
@@ -273,10 +354,13 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--http-port", type=int, default=8080)
     parser.add_argument("--mqtt-port", type=int, default=1883)
+    parser.add_argument("--telemetry-interval", type=float, default=5.0)
     args = parser.parse_args()
     for name in ("http_port", "mqtt_port"):
         if not 1 <= getattr(args, name) <= 65535:
             parser.error(f"--{name.replace('_', '-')} must be between 1 and 65535")
+    if not math.isfinite(args.telemetry_interval) or args.telemetry_interval <= 0:
+        parser.error("--telemetry-interval must be a finite positive number")
     return args
 
 
@@ -288,7 +372,12 @@ def main() -> None:
     )
 
     node = VirtualNode()
-    mqtt_link = MqttLink(node, host="127.0.0.1", port=args.mqtt_port)
+    mqtt_link = MqttLink(
+        node,
+        host="127.0.0.1",
+        port=args.mqtt_port,
+        telemetry_interval_seconds=args.telemetry_interval,
+    )
     handler = make_http_handler(node, mqtt_link)
     server = ThreadingHTTPServer(("127.0.0.1", args.http_port), handler)
     server.daemon_threads = True

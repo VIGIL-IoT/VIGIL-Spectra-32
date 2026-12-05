@@ -15,19 +15,22 @@ SPECTRA-32 is VIGIL-IoT's experimental attack-and-defense testbed for studying I
 | Area | Status |
 |---|---|
 | Streamlit console | Session-local security behavior model with board illustration, deterministic scenarios, counters, and event log |
+| Edge Gateway | Loopback MQTT ingestion, validated software telemetry, bounded SQLite history, read-only local API, and a separate Streamlit Gateway view |
 | Chaos Lab | Deterministic 10-second failure and recovery simulations, with Vulnerable/Hardened comparison and modeled metrics |
-| Python virtual node | HTTP/virtual LED routes covered by loopback tests; MQTT command/status flow verified with a loopback Mosquitto broker in CI |
+| Python virtual node | HTTP/virtual LED routes and MQTT command/status flow; emits versioned software-model telemetry without hardware-only metrics |
 | USB chip discovery | Host-side serial discovery and explicit esptool chip-ID probe; physical probe not recorded |
 | ESP-IDF firmware | Vulnerable classic ESP32 reference builds in ESP-IDF 6.1 CI; physical board validation not recorded |
 | Research experiments | EXP-01 replay and T800 protocols remain plans; EXP-02 is a tested behavioral simulation protocol; no physical runs or measured results exist |
 
-Current maturity is **prototype / v0.3.0 software behavior model**. Console and Chaos Lab outcomes are illustrative behavioral models. They are not hardware measurements or evidence that a real defense works.
+The latest release remains **v0.3.0**. This branch adds an unreleased local Edge Gateway software milestone. Console and Chaos Lab outcomes remain illustrative behavior models, and Virtual Node telemetry is not a physical-device measurement.
 
 ## What runs today
 
-The Streamlit dashboard keeps its state in the current Streamlit session. Scenario actions update counters, virtual pin state, an event record, and the highlighted path. They do not call the Python node API or broker, send network traffic, write firmware, or control GPIO.
+The Console and Chaos Lab keep their state in the current Streamlit session. Scenario actions update modeled counters, virtual pin state, events, and paths. They do not call the Python node API or broker, send network traffic, write firmware, or control GPIO. The separate Gateway view reads only from the local Edge Gateway API.
 
-The optional Python node is a separate process with its own volatile virtual LED, loopback HTTP API, and MQTT client. Its default broker configuration listens only on `127.0.0.1`. It accepts repeated valid commands and does not implement authentication or replay prevention.
+The optional Python Virtual Node is a separate process with a virtual LED, loopback HTTP API, and MQTT client. Its default broker configuration listens only on `127.0.0.1`. It accepts repeated valid commands and does not implement authentication or replay prevention. When connected, it publishes a versioned software telemetry record at a configurable interval.
+
+The Edge Gateway is a separate loopback process. It validates Virtual Node telemetry, stores bounded history and explainable rule alerts in SQLite, and serves a read-only local API. It does not forward Streamlit controls to MQTT. Its command-rate threshold uses gateway receive time and a model counter, so the result is a coarse heuristic, not attack attribution.
 
 The Hardware view enumerates USB serial ports on the machine running the Python app. **Identify chip** is an explicit local action that may reset the board but does not erase or write flash. Streamlit Community Cloud cannot access USB devices attached to your computer. Current attack scenarios remain session-only and do not control the physical board.
 
@@ -47,12 +50,15 @@ flowchart LR
   Streamlit --> Board[Interactive board illustration]
   Streamlit --> Serial[Host USB discovery]
 
-  subgraph LocalNode["Separate local node"]
-    Client[HTTP client] <--> API[Python HTTP API]
-    Publisher[MQTT publisher] --> Broker[Loopback Mosquitto]
-    Broker --> Node[Virtual node state]
-    API <--> Node
-    Node --> Broker
+  subgraph LocalNode["Loopback software lab"]
+    Client[HTTP client] <--> API[Python node HTTP API]
+    Publisher[MQTT status and telemetry] --> Broker[Loopback Mosquitto]
+    Broker --> Node[Virtual Node state]
+    Node --> Publisher
+    Broker -->|telemetry topic| Gateway[Edge Gateway]
+    Gateway --> SQLite[Bounded local SQLite]
+    Gateway --> ReadAPI[Read-only loopback API]
+    ReadAPI -->|Gateway view only| Streamlit
   end
 
   subgraph FutureHardware["Future hardware path (unverified)"]
@@ -81,7 +87,7 @@ uv run --locked --group dev python -m compileall -q data services components sim
 uv run --locked --group dev python tools/check_docs.py
 ```
 
-The main test suite uses a local loopback HTTP server and Streamlit `AppTest`; the dedicated MQTT integration test skips when Mosquitto is absent locally and runs with a broker in CI. No test requires a physical board.
+The test suite uses local loopback HTTP servers, SQLite, and Streamlit `AppTest`; the MQTT integration test skips when Mosquitto is absent locally and runs with a broker in CI. No test requires a physical board.
 
 To run the same focused lint and dependency checks as CI:
 
@@ -90,23 +96,41 @@ uv run --locked --group dev ruff check --select E4,E7,E9,F data services compone
 uv run --locked --group dev pip-audit
 ```
 
-## Optional local Python node
+## Run the local software Virtual Node and Edge Gateway
 
-Install Mosquitto separately. Start the loopback-only broker in one terminal:
+The Console remains usable without these processes. The Gateway view needs the broker, Virtual Node, and gateway on the same computer. Install Mosquitto separately, then start each process in its own terminal from the repository root.
+
+Terminal 1, loopback broker:
 
 ```powershell
 mosquitto -c lab/simulation/mosquitto.conf
 ```
 
-Start the node in another terminal:
+Terminal 2, Python Virtual Node:
 
 ```powershell
-python simulator/vulnerable/basic_node.py
+uv run --locked python simulator/vulnerable/basic_node.py
 ```
 
-The page and REST API are available at `http://127.0.0.1:8080`. The API exposes `GET /api/state` and `POST /api/led` with exactly one `state=on` or `state=off` form value. MQTT command/status topics are `spectra/device01/cmd` and `spectra/device01/status`.
+Terminal 3, Edge Gateway:
 
-The HTTP model has route tests; a separate MQTT integration test exercises the Python node with a loopback Mosquitto broker in CI. The dashboard still does not connect to that node or broker. Do not change the sample broker to listen on a LAN interface for desktop simulation.
+```powershell
+uv run --locked python -m services.edge_gateway
+```
+
+Terminal 4, Streamlit:
+
+```powershell
+uv run --locked streamlit run simulator/dashboard/app.py
+```
+
+Open `http://127.0.0.1:8501` and select **Gateway**. The node page and REST API remain on `http://127.0.0.1:8080`; they expose `GET /api/state` and `POST /api/led`. MQTT topics are `spectra/device01/cmd`, `spectra/device01/status`, and `spectra/device01/telemetry`.
+
+The gateway API binds only to `127.0.0.1:8090`. It provides `GET /healthz`, `/api/v1/devices`, `/api/v1/telemetry`, `/api/v1/alerts`, `/api/v1/serial-ports`, and `/api/v1/snapshot`. It has no write routes. The default database is `~/.spectra-32/gateway.sqlite3`; override it with `SPECTRA_GATEWAY_DB` or `--db-path`. Telemetry and alert history are each capped at 100,000 records, and the registry accepts up to 64 device IDs.
+
+The API's serial inventory lists ports on the gateway host only. It does not open, reset, identify, or flash a device. Streamlit Community Cloud runs away from your computer and cannot access your USB ports, local broker, or local gateway. The Gateway view reports unavailable in that deployment instead of substituting simulated or physical results.
+
+Do not change the sample broker or gateway to listen on a LAN interface for desktop simulation. No TLS or authentication is enabled for this local vulnerable testbed.
 
 ## Research and validation
 
@@ -130,7 +154,7 @@ Never treat paper-reported results or session-model values as SPECTRA-32 measure
 ```text
 components/       Streamlit custom board component
 data/             Sample node state, security/chaos scenario catalogs, and board metadata
-services/         Separate security and chaos transitions, plus host-side chip identification
+services/         Gateway ingestion and API, dashboard client, security and chaos transitions, chip identification
 simulator/
   dashboard/      Streamlit app
   vulnerable/     Separate Python behavior model
@@ -141,7 +165,7 @@ firmware/
 experiments/      EXP-01 replay and EXP-02 chaos resilience protocols; no measured results yet
 lab/              Loopback and future isolated-lab broker configurations
 docs/             Architecture, requirements, protocols, limits, and research
-tests/            Python unit, HTTP-route, and Streamlit UI tests
+tests/            Python unit, gateway/HTTP, MQTT integration, and Streamlit UI tests
 ```
 
 ## Safety and limitations

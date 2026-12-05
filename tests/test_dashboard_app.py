@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
+import ast
 from pathlib import Path
 import importlib
 import unittest
+from unittest.mock import patch
 
 from streamlit.testing.v1 import AppTest
 
 from data.device_state import STATE_SCHEMA_VERSION
 from data.scenarios import SCENARIOS
+from services.gateway_client import GatewayUnavailable
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -19,6 +22,49 @@ APP_PATH = ROOT / "simulator" / "dashboard" / "app.py"
 class DashboardAppTests(unittest.TestCase):
     def assert_app_has_no_exceptions(self, app: AppTest) -> None:
         self.assertFalse([error.message for error in app.exception])
+
+    def test_gateway_view_renders_local_data_and_handles_unavailable_gateway(self) -> None:
+        snapshot = {
+            "status": "ok",
+            "source": "local-software-gateway",
+            "generated_at": "2026-12-05T00:00:00.000+00:00",
+            "devices": [
+                {
+                    "device_id": "device01",
+                    "last_seen": "2026-12-05T00:00:00.000+00:00",
+                    "boot_id": "0123456789abcdef0123456789abcdef",
+                    "latest_sequence": 1,
+                    "capabilities": ["virtual-led"],
+                    "latest": {"runtime": "software-simulation", "software_model_version": "virtual-node/0.4.0"},
+                }
+            ],
+            "telemetry": [
+                {
+                    "received_at": "2026-12-05T00:00:00.000+00:00",
+                    "device_id": "device01",
+                    "sequence": 1,
+                    "uptime_s": 1.0,
+                    "commands_applied": 0,
+                    "led": "OFF",
+                    "runtime": "software-simulation",
+                }
+            ],
+            "alerts": [],
+        }
+        with patch("services.gateway_client.fetch_gateway_snapshot", return_value=snapshot):
+            app = AppTest.from_file(str(APP_PATH), default_timeout=30).run()
+            self.assertIn("Gateway", app.radio(key="active_view").options)
+            app.radio(key="active_view").set_value("Gateway").run()
+            self.assert_app_has_no_exceptions(app)
+            self.assertTrue(any("SPECTRA-32 Edge Gateway" in element.value for element in app.markdown))
+
+        with patch(
+            "services.gateway_client.fetch_gateway_snapshot",
+            side_effect=GatewayUnavailable("unavailable"),
+        ):
+            app.radio(key="active_view").set_value("Gateway").run()
+            self.assert_app_has_no_exceptions(app)
+            self.assertTrue(app.info)
 
     def test_stale_session_and_all_primary_ui_paths(self) -> None:
         app = AppTest.from_file(str(APP_PATH), default_timeout=30)
@@ -74,6 +120,27 @@ class DashboardAppTests(unittest.TestCase):
         app.button(key="chaos_reset").click().run()
         self.assert_app_has_no_exceptions(app)
         self.assertEqual(app.session_state["device_state"]["chaos"]["stage"], "IDLE")
+
+    def test_fragment_refresh_intervals_stay_with_their_views(self) -> None:
+        tree = ast.parse(APP_PATH.read_text(encoding="utf-8"))
+        functions = {
+            node.name: node
+            for node in tree.body
+            if isinstance(node, ast.FunctionDef)
+        }
+
+        def refresh_intervals(function_name: str) -> list[object]:
+            return [
+                keyword.value.value
+                for decorator in functions[function_name].decorator_list
+                if isinstance(decorator, ast.Call)
+                and ast.unparse(decorator.func) == "st.fragment"
+                for keyword in decorator.keywords
+                if keyword.arg == "run_every" and isinstance(keyword.value, ast.Constant)
+            ]
+
+        self.assertEqual(refresh_intervals("render_chaos_lab"), [1])
+        self.assertEqual(refresh_intervals("render_gateway_page"), ["2s"])
 
     def test_hot_deploy_refreshes_stale_module_apis(self) -> None:
         import data.device_state as device_state_module
