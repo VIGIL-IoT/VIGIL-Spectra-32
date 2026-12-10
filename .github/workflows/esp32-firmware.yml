@@ -6,6 +6,11 @@ on:
     paths:
       - .github/workflows/esp32-firmware.yml
       - firmware/vulnerable/basic-node/**
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/esp32-firmware.yml
+      - firmware/vulnerable/basic-node/**
   workflow_dispatch:
 
 permissions:
@@ -29,12 +34,20 @@ jobs:
           path: firmware/vulnerable/basic-node
           esp_idf_version: v6.1
           target: esp32
-          command: idf.py build
+          command: idf.py build && idf.py merge-bin
 
       - name: Publish generated dependency lock for review
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: spectra32-esp-idf-v6.1-dependencies-lock
           path: firmware/vulnerable/basic-node/dependencies.lock
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Publish merged firmware image for browser emulation
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: spectra32-classic-esp32-firmware
+          path: firmware/vulnerable/basic-node/build/merged-binary.bin
           if-no-files-found: error
           retention-days: 7
