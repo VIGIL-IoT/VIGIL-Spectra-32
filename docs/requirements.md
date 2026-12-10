@@ -1,6 +1,6 @@
 # Project Requirements and Scope
 
-**Status:** current requirements baseline for the SPECTRA-32 software prototype. The requirements describe checked-in behavior separately from planned hardware work.
+**Status:** current requirements baseline for the SPECTRA-32 software prototype. The requirements describe implemented session models, firmware emulation integration, and physical hardware work separately.
 
 ## Identity and problem statement
 
@@ -8,7 +8,7 @@
 
 The engineering problem is to make selected IoT security behaviors inspectable and repeatable on a low-cost development path without confusing a host-side model with physical-device evidence. The current software model makes command/state behavior available before a board is required. The repository does not claim that a browser simulator replaces hardware testing, or that its profile labels implement actual security controls.
 
-The current gap is project-specific: dashboard scenarios, a standalone node model, and future firmware need a traceable boundary and repeatable verification path. Console and Chaos scenarios remain session-local. The Local Edge Gateway adds a separate read-only path for Python Virtual Node telemetry. No experiment has been run.
+The current gap is project-specific: dashboard scenarios, an ESP32 Behavioral Twin, a standalone node model, and future firmware need traceable evidence boundaries and repeatable verification paths. Security Simulation, the Behavioral Twin, and Chaos scenarios remain session-local. The Local Edge Gateway adds a separate read-only path for Python Virtual Node telemetry. No physical experiment has been run.
 
 ## Users and use cases
 
@@ -30,6 +30,7 @@ The current gap is project-specific: dashboard scenarios, a standalone node mode
 | O-7: Teach fault containment and recovery without requiring hardware | Run one of eight bounded deterministic scenarios and inspect its lifecycle, status, and comparison in a Streamlit session | `data/chaos_scenarios.py`, `services/chaos_simulator.py`, `tests/test_chaos_simulator.py`, dashboard AppTest |
 | O-8: Keep model outputs separate from experimental evidence | Label all Chaos outputs as behavioral simulation and document definitions and limits for each score/metric | Chaos Lab UI, `docs/CHAOS_LAB.md`, EXP-02 protocol |
 | O-9: Make local Virtual Node telemetry observable end to end | Validate and store versioned MQTT telemetry, expose a read-only loopback API, and display its source and history in Streamlit | `services/edge_gateway.py`, `services/gateway_client.py`, Gateway view, gateway tests |
+| O-10: Add a provenance-aware classic ESP32 Behavioral Twin | Four modes stay separate; capability data is shared by UI and docs; unknown runtime state remains unavailable; no model value is labeled measured | `spectra/twin/`, `components/esp32_twin.py`, `docs/ESP32_CAPABILITIES.md`, twin and AppTest coverage |
 
 The objectives do not imply measured effectiveness. O-6 is a future validation goal.
 
@@ -45,6 +46,9 @@ The objectives do not imply measured effectiveness. O-6 is a future validation g
 - Written replay and T800 experimental protocols; these protocols have no associated run results.
 - A separate eight-scenario Chaos Lab that models failure, detection, degradation, and recovery in the Streamlit session. It has no physical or network backend.
 - A separate local Edge Gateway that validates the Python Virtual Node telemetry schema, persists bounded SQLite history and alerts, and serves a read-only loopback API to the Streamlit Gateway view.
+- A separate classic ESP32 Behavioral Twin with provenance-tagged boot, GPIO, peripheral, sensor-path, network, memory, and RTOS knowledge boundaries. Its state does not share with the Security Simulation, Chaos Lab, Virtual Node, or Gateway.
+- A shared machine-readable ESP32 capability matrix consumed by the UI and a generated documentation page.
+- A four-mode Console selector. Firmware Emulation embeds Espressif's official browser page and provides a direct link; the emulator's own state is not imported into SPECTRA.
 - GitHub Pages publication of a static Archify research workflow diagram.
 
 ### Partly implemented or not yet verified
@@ -54,6 +58,9 @@ The objectives do not imply measured effectiveness. O-6 is a future validation g
 - Chaos Lab scenarios, profile plans, metric calculations, and the Streamlit view are unit/smoke-tested. No physical fault injection or empirical resilience run is recorded.
 - Physical chip classification is unit-tested with mocked esptool output; no physical probe is recorded in the repository.
 - The Edge Gateway code and focused tests are present on the feature branch; hosted CI and broker-backed integration evidence are pending for this change.
+- ESP-EMU is integrated as an external browser runtime, but no firmware image was run in the hosted emulator during this verification. Its serial output, registers, memory view, and virtual parts remain inaccessible to SPECTRA because the page is cross-origin.
+- The behavioral model validates GPIO capability constraints and lets a user configure session values; it does not validate every GPIO Matrix signal function or reproduce timing, electrical behavior, or external wiring.
+- The ESP-IDF workflow is configured to build and upload a merged classic ESP32 image from pull requests. Its hosted run remains pending.
 - The current Python app and tests were run on Python 3.14.7. The declared support range is Python 3.12 through 3.14; CI covers all three minor versions.
 
 ### Out of scope for the current release
@@ -64,6 +71,8 @@ The objectives do not imply measured effectiveness. O-6 is a future validation g
 - Production security, safety certification, multi-user storage, cloud device management, or physical-device telemetry.
 - Claims about commercial products or security improvement based only on the UI model.
 - Executing a Chaos Lab fault on a process, network, broker, serial device, firmware image, or GPIO.
+- Reading the official ESP-EMU cross-origin page, importing its runtime state into SPECTRA, or automatically sending a user firmware image to a server.
+- Running attack scenarios against physical hardware or treating a USB chip-identification probe as telemetry.
 
 ## Functional requirements
 
@@ -84,6 +93,14 @@ The objectives do not imply measured effectiveness. O-6 is a future validation g
 | FR-15 | Publish a bounded versioned telemetry schema from the Python Virtual Node to the loopback broker while preserving its status topic. |
 | FR-16 | Validate telemetry, retain bounded device history and explainable alerts in local SQLite, and serve read-only loopback API routes. |
 | FR-17 | Display local gateway data in a separate Streamlit view, distinguish unavailable from empty, and provide CSV export without sending commands. |
+| FR-18 | Provide four explicit execution modes and keep their state sources separate. |
+| FR-19 | Tag significant twin values with evidence, source, confidence, and notes; prohibit software-model values from using `MEASURED`. |
+| FR-20 | Model classic ESP32 boot stages, reset/strap knowledge, SPI flash limits, GPIO routing constraints, sensor path, and the network stack without inventing runtime values. |
+| FR-21 | Maintain a machine-readable capability matrix for public documentation, driver visibility, register visibility, emulator support, current SPECTRA state, confidence, proprietary unknowns, and blind spots. |
+| FR-22 | Render ESP-EMU support from the shared matrix and mark unsupported or partial peripherals explicitly. |
+| FR-23 | Embed the official ESP-EMU browser page with a direct-link fallback. Firmware must remain in the browser and SPECTRA must not claim access to cross-origin runtime state. |
+| FR-24 | Build and merge the classic ESP32 reference firmware in pull-request CI and publish it as a short-lived artifact for optional browser emulation. |
+| FR-25 | Generate the capability documentation from the same JSON source rendered by Streamlit and fail verification when it is stale. |
 
 ## Nonfunctional requirements
 
@@ -100,6 +117,9 @@ The objectives do not imply measured effectiveness. O-6 is a future validation g
 | NFR-09 | Version and validate the session state so a stale Streamlit session resets safely after a schema change. |
 | NFR-10 | Keep the Chaos timeline bounded to 60 events and the scenario catalog fixed and deterministic; custom inputs are range-limited. |
 | NFR-11 | Bound telemetry payloads, API limits, device count, and retained records; bind the unauthenticated gateway and broker to loopback only. |
+| NFR-12 | Keep model, emulator, and hardware values distinct. Never label inferred or model-configured data as physical measurement. |
+| NFR-13 | Keep the official emulator's firmware and state in the browser; do not upload arbitrary images or console content to the Streamlit server. |
+| NFR-14 | Bound console text parsing and mark pasted, unattested serial lines as inferred rather than emulator-verified. |
 
 ## Technical stack
 
@@ -123,6 +143,7 @@ The objectives do not imply measured effectiveness. O-6 is a future validation g
 | Runtime SBOM | CycloneDX 1.5 via uv 0.13.6 | Exported, validated, and uploaded as a 30-day artifact by the Python 3.14 quality job |
 | Python lint | Ruff 0.17.3 | Correctness-focused E4/E7/E9/F checks in CI |
 | Diagram renderer | Archify 3.2.0 at pinned commit `208acba8d412335185b2056fedf54b3405df43fb` | Workflow diagram generation |
+| ESP32 browser emulator | Espressif ESP-EMU hosted WebAssembly build | Runs supported firmware in the user's browser; SPECTRA does not import cross-origin runtime state |
 
 SQLite persistence exists only in the local Edge Gateway. There is no cloud database, ML framework, sensor, or physical measurement device in the current prototype.
 
@@ -136,7 +157,9 @@ SQLite persistence exists only in the local Edge Gateway. There is no cloud data
 | A-04 | No device credentials, public broker, or Internet-connected hardware target is assumed. | [Safety and data handling](SAFETY_AND_DATA.md); review before deploying any broker or firmware outside loopback. |
 | A-05 | USB discovery and chip identification run on the host executing Python. A hosted browser application cannot inspect USB devices attached to the user's computer. | `services/hardware.py` and [architecture](architecture.md); revisit if a local agent or browser serial workflow is added. |
 | A-06 | Simulation outputs are educational behavior-model values, not physical measurements or security-effectiveness evidence. | [Methodology](methodology.md), [benchmark plan](benchmarks.md), and the experiment protocols; revisit only after calibrated, reproducible lab runs. |
+| A-07 | The selected twin target is classic ESP32. The WROOM-32 style module is a reference profile, not the identity of a connected board. | `spectra/twin/capabilities.json`; revise after the exact module and board revision are recorded. |
+| A-08 | ESP-EMU support classifications reflect the official feature guide reviewed for this branch and can change upstream. | [Capability matrix](ESP32_CAPABILITIES.md); recheck the upstream matrix before updating the JSON source. |
 
 ## Maturity
 
-Current release base: **v0.3.0**. The Local Edge Gateway is an unreleased software milestone on the feature branch. It has focused local tests; hosted CI and broker-backed integration evidence for this branch are pending. Gateway telemetry is from the Python software model only. Chaos outputs are not resilience measurements; physical firmware behavior and experiments remain unverified.
+Current release base: **v0.3.0**. The ESP32 Behavioral Twin is an unreleased software milestone on its feature branch. Focused twin and Streamlit mode tests are present; hosted CI and firmware artifact evidence for this branch are pending. ESP-EMU runtime output is not imported into SPECTRA. Gateway telemetry is from the Python software model only. Chaos outputs are not resilience measurements; physical firmware behavior and experiments remain unverified.

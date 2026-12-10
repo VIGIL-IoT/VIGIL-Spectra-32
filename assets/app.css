@@ -349,3 +349,42 @@ button:focus-visible, input:focus-visible, [role="button"]:focus-visible { outli
   .chaos-elapsed { align-items: flex-start; flex-direction: column; gap: 4px; }
   .st-key-chaos_reset button, .st-key-chaos_start button { min-height: 44px; }
 }
+
+/* Evidence-backed ESP32 twin panels. */
+.st-key-execution_mode [role="radiogroup"] { display: flex; flex-wrap: wrap; gap: 8px 18px; }
+.st-key-execution_mode [role="radio"] { min-height: 38px; }
+.twin-boundary {
+  border: 1px solid rgba(116,223,195,.28); border-left: 3px solid var(--accent);
+  border-radius: var(--radius-card); background: #111917; padding: 11px 14px;
+  color: var(--muted); font: 13px/1.5 var(--font);
+}
+.twin-boundary strong { color: var(--accent); }
+.twin-card { border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--raised); padding: 15px; }
+.twin-card-title { color: var(--text); font: 600 14px/1.35 var(--font-display); margin-bottom: 11px; }
+.twin-gpio-title { color: var(--text); font: 700 23px/1.2 var(--font-display); margin: 12px 0; }
+.twin-detail-grid { display: grid; grid-template-columns: minmax(105px,.8fr) minmax(0,1.5fr); gap: 8px 13px; align-items: start; }
+.twin-detail-grid span { color: var(--muted); font-size: 12px; }
+.twin-detail-grid strong { color: var(--text); font: 500 12px/1.45 var(--font); overflow-wrap: anywhere; }
+.twin-note { color: var(--muted); font: 12px/1.5 var(--font); margin: 13px 0 0; }
+.twin-timeline { border-left: 1px solid var(--border); padding-left: 14px; color: var(--muted); font: 13px/2 var(--font); }
+.twin-path { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 8px; }
+.twin-path-step { min-width: 0; min-height: 92px; border: 1px solid var(--border); border-radius: 6px; padding: 9px 11px; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.twin-path-step strong, .twin-path-step span { display: block; }
+.twin-path-step strong { color: var(--text); }
+.twin-path-step span { margin-top: 4px; }
+.twin-path-step .twin-path-index { display: block; margin: 0 0 5px; color: var(--accent); font: 10px/1.3 var(--font-mono); }
+.twin-path-step .twin-path-evidence { display: block; margin-top: 7px; color: var(--accent); font: 10px/1.3 var(--font-mono); }
+.twin-network-grid { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 9px; }
+.twin-network-layer { min-width: 0; border: 1px solid var(--border); border-radius: 6px; padding: 10px; background: var(--raised); }
+.twin-network-layer strong, .twin-network-layer span, .twin-network-layer small { display: block; overflow-wrap: anywhere; }
+.twin-network-layer strong { color: var(--text); font-size: 12px; }
+.twin-network-layer span { margin-top: 5px; color: var(--accent); font-size: 11px; }
+.twin-network-layer small { margin-top: 4px; color: var(--warning); font: 10px/1.35 var(--font-mono); }
+.twin-network-layer p { color: var(--muted); font-size: 11px; line-height: 1.45; margin: 8px 0 0; }
+@media (max-width: 900px) { .twin-network-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+@media (max-width: 620px) {
+  .twin-network-grid { grid-template-columns: 1fr; }
+  .twin-path { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .twin-detail-grid { grid-template-columns: minmax(90px,.8fr) minmax(0,1.2fr); }
+  .st-key-execution_mode [role="radiogroup"] { gap: 4px 10px; }
+}

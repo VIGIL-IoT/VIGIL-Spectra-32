@@ -1,15 +1,23 @@
 # SPECTRA-32 Architecture
 
-**Status:** current architecture, checked against the repository on 2026-12-05. The session-local security simulator and Chaos Lab remain implemented. This branch adds a local software Edge Gateway; ESP-IDF 6.1 builds the classic ESP32 reference in CI, but no physical board has been flashed or verified.
+**Status:** checked against the ESP32 Behavioral Twin feature branch on 2026-12-10. The session-local security simulator, Chaos Lab, Virtual Node, and Edge Gateway remain separate. The new twin is a documented software model. ESP-IDF 6.1 builds the classic ESP32 reference in CI, but no physical board has been flashed or verified.
 
 ## System boundary
 
-SPECTRA-32 has session-local Streamlit models, a separate loopback Python Virtual Node, a separate loopback Edge Gateway with SQLite, and a future ESP-IDF hardware path. Console and Chaos scenarios remain independent session models. The Gateway view reads telemetry through the local gateway API. No dashboard view sends MQTT commands to the node or controls physical firmware.
+SPECTRA-32 has four independent Console execution modes, a separate loopback Python Virtual Node, a separate loopback Edge Gateway with SQLite, and a future physical hardware path. Security Simulation and Chaos Lab remain independent session models. The ESP32 Behavioral Twin has its own evidence-tagged state. Firmware Emulation is hosted by Espressif in the browser. The Live Hardware mode reuses host-side serial discovery and explicit chip identification. The Gateway view reads telemetry through the local gateway API. No execution mode sends attack traffic or firmware commands to physical hardware.
 
 ```mermaid
 flowchart LR
   Browser[Browser] -->|UI interaction| App[Streamlit dashboard]
   App --> Session[Streamlit session state]
+  App --> Modes[Four execution modes]
+  Modes --> Twin[ESP32 Behavioral Twin]
+  Twin --> Capabilities[spectra/twin/capabilities.json]
+  Modes --> Emulator[Official ESP-EMU hosted browser page]
+  Emulator -->|firmware and runtime stay in browser| EmulatorUI[ESP-EMU console and dashboard]
+  Modes -->|identify only| Serial[Host USB serial discovery]
+  User[Explicit Identify chip click] --> Esptool[esptool ROM chip-id probe]
+  Esptool --> App
   Session --> Scenario[Scenario transition service]
   Scenario --> Session
   App --> Chaos[Chaos lifecycle service]
@@ -18,10 +26,7 @@ flowchart LR
   App --> Board[Interactive SVG board component]
   App --> Chart[Session counters and chart]
   App -->|Gateway view read-only GET| GatewayAPI[Loopback gateway API]
-  App --> Serial[Host USB serial discovery]
-  User[Explicit Identify chip click] --> Esptool[esptool ROM chip-id probe]
   Serial --> User
-  Esptool --> App
 
   subgraph Loopback software lab
     HttpClient[Local HTTP client] <--> Http[Python HTTP server]
@@ -36,14 +41,27 @@ flowchart LR
     Store --> GatewayAPI
   end
 
-  subgraph Future hardware path: board behavior unverified
+  subgraph Physical hardware path: behavior unverified
     Firmware[ESP-IDF vulnerable reference firmware] -->|Wi-Fi| LabAP[Isolated lab AP]
     LabAP --> LabBroker[Lab MQTT broker]
     LabAP --> DeviceHTTP[Device HTTP server]
   end
 ```
 
-Console and Chaos values remain sample or session-only values. The separate Gateway view displays records from the Python Virtual Node through the local Edge Gateway and labels them as software-model telemetry. They are not measurements from an ESP32. There is no browser-to-node command path.
+Security Simulation and Chaos values remain session-only. The Behavioral Twin uses a distinct state object and does not share node counters, Chaos state, gateway telemetry, or physical chip identification. Firmware Emulation shows Espressif's official browser interface in an iframe and direct link. Its serial console, register view, and peripheral state are cross-origin, so SPECTRA cannot inspect or persist those values. The user loads firmware directly into the emulator page, where it remains in the browser. The Gateway view continues to show only Python Virtual Node telemetry.
+
+## Console execution modes
+
+The Console mode selector has four choices. Each choice shows its source and boundary in the title and status strip:
+
+| Mode | State source | Current behavior | Evidence limit |
+|---|---|---|---|
+| Security Simulation | `services/simulator.py` and versioned session state | Existing vulnerable and hardened scenario transitions, counters, and event log | Deterministic educational model only; no network, firmware, GPIO, or physical effect |
+| ESP32 Behavioral Twin | `spectra/twin/` and the shared capability JSON | Expected boot sequence, classic ESP32 pin constraints, session GPIO configuration, virtual sensor path, and documented network stack | Expected or user-configured state only; runtime CPU, registers, tasks, heap, signals, and RF are unavailable |
+| Firmware Emulation | Espressif hosted ESP-EMU browser page | Runs a real selected firmware image inside the browser and displays the emulator's own console and dashboard | SPECTRA cannot inspect cross-origin state. No ESP-EMU console output is imported into the dashboard |
+| Live Hardware | Existing `services/hardware.py` probe | Lists serial ports on the Python host and identifies a chip after an explicit click | Identification is not firmware telemetry. No attack command, flash write, or GPIO control is available |
+
+The ESP32 Behavioral Twin keeps its values separate from the existing scenario model. The capability UI and generated [capability documentation](ESP32_CAPABILITIES.md) both read `spectra/twin/capabilities.json`. Tests enforce that software-created model values cannot carry `MEASURED` evidence.
 
 ## Components and source map
 
@@ -61,6 +79,10 @@ Console and Chaos values remain sample or session-only values. The separate Gate
 | Standalone Virtual Node | `simulator/vulnerable/basic_node.py` | Virtual LED state, HTTP API, MQTT command/status, and periodic versioned software telemetry | HTTP routes and loopback MQTT flow have tests; telemetry reports no hardware-only measurements |
 | Edge Gateway | `services/edge_gateway.py` | Validates loopback MQTT telemetry, registers software nodes, stores bounded SQLite history, applies explainable sequence and command-rate rules, and serves a read-only API | Unit and API coverage; broker-backed path runs in CI; physical telemetry is not accepted in this milestone |
 | Gateway dashboard client | `services/gateway_client.py`, `simulator/dashboard/app.py` | Fetches a bounded local snapshot and renders telemetry, history, CSV export, and rule alerts | AppTest coverage; reports unavailable when the local service is absent |
+| ESP32 twin evidence model | `spectra/twin/evidence.py`, `spectra/twin/state.py`, `spectra/twin/boot.py` | Provenance-tagged classic ESP32 reference state and expected boot stages | Unit-tested; no physical or firmware runtime feed |
+| GPIO and sensor path | `spectra/twin/gpio.py`, `spectra/twin/sensors.py`, `components/esp32_twin.py` | Validates classic ESP32 pin constraints, models user-selected GPIO values, and displays inferred virtual sensor paths | Unit-tested; model actions have no electrical effect |
+| Capability matrix | `spectra/twin/capabilities.json`, `tools/generate_twin_capabilities.py`, `docs/ESP32_CAPABILITIES.md` | Single source for dashboard and generated documentation support classifications | Generated-document check is part of repository verification |
+| ESP-EMU browser integration | `services/esp_emu.py`, `components/esp32_twin.py` | Embeds the official Espressif browser emulator and provides a direct link plus unverified-text parser | Firmware runs in vendor UI; no runtime state or serial output is captured by SPECTRA |
 | Broker configuration | `lab/simulation/mosquitto.conf` | Anonymous broker bound to `127.0.0.1` for desktop simulation | Implemented; requires Mosquitto to run |
 | ESP-IDF reference | `firmware/vulnerable/basic-node/` | Classic ESP32 station, HTTP LED endpoints, MQTT client, configurable LED GPIO | ESP-IDF 6.1 CI build passes; physical behavior unverified |
 | Experiment protocols | `experiments/`, `docs/research/` | EXP-01 replay, EXP-02 behavioral Chaos Lab, and separate T800 reproduction | Protocols only; no physical or research runs recorded |
@@ -137,9 +159,9 @@ Gateway rules flag stale sequences, previously closed boot sessions, telemetry s
 
 ## Hardware discovery and future firmware
 
-The **Hardware** view enumerates serial ports on the machine running the Streamlit Python process. Port enumeration does not open/reset the board. Only after a user selects **Identify chip** does the server run `python -m esptool --port <selected-port> --baud 115200 --no-stub chip-id`. The result classifies classic ESP32 targets as supported and other Espressif chips as unsupported in this milestone. This identification call may reset a board but contains no flash-write or erase operation. A Streamlit Cloud server cannot see USB devices attached to a user's computer.
+The **Hardware** view and **Live Hardware** mode enumerate serial ports on the machine running the Streamlit Python process. Port enumeration does not open or reset the board. Only after a user selects **Identify chip** does the server run `python -m esptool --port <selected-port> --baud 115200 --no-stub chip-id`. The result classifies classic ESP32 targets as supported and other Espressif chips as unsupported in this milestone. This identification call may reset a board but contains no flash-write or erase operation. It does not provide runtime telemetry. A Streamlit Cloud server cannot see USB devices attached to a user's computer.
 
-The ESP-IDF reference firmware is a separate implementation path. It joins a configured isolated WPA2 lab network, serves unauthenticated HTTP endpoints, connects to an unauthenticated MQTT broker, and controls a configured low-voltage LED GPIO. The pinned ESP-IDF 6.1 CI workflow compiles the classic `esp32` target and resolves the checked-in component lock. The firmware has no application authentication, HTTPS, MQTT credentials/TLS, replay defense, or signed OTA implementation. Those missing controls are deliberate in the vulnerable baseline and make it unsafe for an untrusted network. It has not been flashed or hardware-verified.
+The ESP-IDF reference firmware is a separate implementation path. It joins a configured isolated WPA2 lab network, serves unauthenticated HTTP endpoints, connects to an unauthenticated MQTT broker, and controls a configured low-voltage LED GPIO. The pinned ESP-IDF 6.1 CI workflow builds the classic `esp32` target, merges a flash image, and uploads it as a short-lived artifact for browser-based ESP-EMU use. The firmware has no application authentication, HTTPS, MQTT credentials/TLS, replay defense, or signed OTA implementation. ESP-IDF anti-rollback is configuration dependent and requires `CONFIG_BOOTLOADER_APP_ANTI_ROLLBACK` with app rollback support and security-version state on the chip; this vulnerable firmware does not claim that control. Those missing controls are deliberate in the baseline and make it unsafe for an untrusted network. It has not been flashed or hardware-verified.
 
 ## Deployment view
 
@@ -148,6 +170,7 @@ The ESP-IDF reference firmware is a separate implementation path. It joins a con
 | Local console | Python, pinned Streamlit dependencies, browser UI | `.streamlit/config.toml` binds the server to loopback; local serial discovery sees this host only |
 | Local console and Gateway view | Python, Streamlit, optional node, Mosquitto, and gateway | Gateway view reads the local loopback API; no dashboard MQTT command route exists |
 | Streamlit Community Cloud | Session models and hosted UI | Cloud host cannot reach a user's local gateway or USB board; Gateway view shows unavailable |
+| Espressif ESP-EMU browser page | WebAssembly emulator and selected firmware image | Runs in the user's browser; SPECTRA does not receive the firmware, UART text, or live emulator state |
 | Optional desktop lab | Python Virtual Node, Edge Gateway, SQLite, and Mosquitto | Broker and both HTTP services are configured for loopback in the software-only milestone |
 | Future hardware lab | ESP-IDF firmware, isolated AP, broker, host | CI build passes; physical device and lab behavior are not yet validated; see `lab/README.md` and `docs/SAFETY_AND_DATA.md` |
 | Workflow diagram site | Static files assembled by GitHub Actions and GitHub Pages | Explicit allowlist only; not the simulator or a hardware control surface |
@@ -157,6 +180,8 @@ The ESP-IDF reference firmware is a separate implementation path. It joins a con
 - The vulnerable Python service and firmware accept unauthenticated virtual/physical LED commands by design. Keep the desktop broker on loopback and the future broker on a dedicated lab-only interface.
 - Console and Chaos browser actions change only Streamlit session models. The Gateway view makes read-only local API requests and sends no attack traffic or device commands.
 - Host USB discovery is distinct from browser Web Serial. It runs on the Python host and chip identification requires an explicit action.
+- The hosted ESP-EMU view executes firmware in the browser, but its cross-origin runtime is not a Streamlit state source. An ESP-EMU value shown by its own page is not silently treated as SPECTRA telemetry.
+- The twin's GPIO, boot, memory, FreeRTOS, sensor, and network values carry evidence labels; no software model value is labeled `MEASURED`.
 - The dashboard's profile flags are not measurements, and its chart is not a hardware sensor plot.
 - Chaos Lab's service status, availability, operation counts, retries, recovery times, and resilience score are deterministic model outputs. They are not ESP32 or network measurements.
 - Chaos state is independent of the security-event state machine. A fault experiment cannot mutate console node counters or send commands to the virtual node.
@@ -173,5 +198,7 @@ The ESP-IDF reference firmware is a separate implementation path. It joins a con
 - [ADR-002: Keep dashboard security scenarios session-local](decisions/ADR-002-session-local-scenarios.md)
 - [ADR-003: Identify chips through an explicit host-side esptool probe](decisions/ADR-003-host-chip-identification.md)
 - [ADR-004: Keep Chaos Lab a deterministic behavioral simulation](decisions/ADR-004-chaos-lab-simulation-boundary.md)
+- [ADR-005: Add an evidence-backed ESP32 Behavioral Twin](decisions/ADR-005-esp32-behavioral-twin.md)
+- [ESP32 capability and evidence matrix](ESP32_CAPABILITIES.md)
 - [Chaos Lab model and metrics](CHAOS_LAB.md)
 - [EXP-02: Chaos resilience behavioral protocol](../experiments/EXP-02-chaos-resilience/README.md)
