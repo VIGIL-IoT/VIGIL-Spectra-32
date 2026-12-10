@@ -21,13 +21,14 @@ def main() -> int:
     steps = (
         (
             "Ruff correctness checks",
-            [python, "-m", "ruff", "check", "--select", "E4,E7,E9,F", "data", "services", "components", "simulator", "tests", "tools"],
+            [python, "-m", "ruff", "check", "--select", "E4,E7,E9,F", "data", "services", "components", "simulator", "spectra", "tests", "tools"],
         ),
         (
             "Compile project Python modules",
-            [python, "-m", "compileall", "-q", "data", "services", "components", "simulator", "tests", "tools"],
+            [python, "-m", "compileall", "-q", "data", "services", "components", "simulator", "spectra", "tests", "tools"],
         ),
         ("Documentation links and text hygiene", [python, "tools/check_docs.py"]),
+        ("Generated ESP32 capability documentation", [python, "tools/generate_twin_capabilities.py", "--check"]),
         ("Unit and dashboard tests", [python, "-m", "unittest", "discover", "-s", "tests", "-v"]),
         ("Locked dependency audit", [python, "-m", "pip_audit"]),
     )

@@ -66,6 +66,35 @@ class DashboardAppTests(unittest.TestCase):
             self.assert_app_has_no_exceptions(app)
             self.assertTrue(app.info)
 
+    def test_execution_modes_render_without_crossing_state_boundaries(self) -> None:
+        app = AppTest.from_file(str(APP_PATH), default_timeout=30).run()
+        self.assert_app_has_no_exceptions(app)
+        self.assertEqual(
+            list(app.radio(key="execution_mode").options),
+            ["SECURITY SIMULATION", "ESP32 BEHAVIORAL TWIN", "FIRMWARE EMULATION", "LIVE HARDWARE"],
+        )
+        original_event_count = len(app.session_state["device_state"]["events"])
+
+        app.radio(key="execution_mode").set_value("ESP32 BEHAVIORAL TWIN").run()
+        self.assert_app_has_no_exceptions(app)
+        self.assertTrue(any("GPIO state" in element.value for element in app.markdown))
+        self.assertTrue(any("Expected boot sequence" in element.value for element in app.markdown))
+        self.assertIn("twin_selected_pin", app.session_state)
+        self.assertFalse(any("THREAT MEDIUM" in element.value for element in app.markdown))
+
+        app.radio(key="execution_mode").set_value("FIRMWARE EMULATION").run()
+        self.assert_app_has_no_exceptions(app)
+        self.assertTrue(any("cross-origin emulator console" in element.value for element in app.markdown))
+
+        app.radio(key="execution_mode").set_value("LIVE HARDWARE").run()
+        self.assert_app_has_no_exceptions(app)
+        self.assertTrue(any("No firmware telemetry is read" in element.value for element in app.info))
+
+        app.radio(key="execution_mode").set_value("SECURITY SIMULATION").run()
+        self.assert_app_has_no_exceptions(app)
+        self.assertTrue(any("THREAT MEDIUM" in element.value for element in app.markdown))
+        self.assertEqual(len(app.session_state["device_state"]["events"]), original_event_count)
+
     def test_stale_session_and_all_primary_ui_paths(self) -> None:
         app = AppTest.from_file(str(APP_PATH), default_timeout=30)
         app.session_state["device_state"] = {"mode": "Vulnerable"}
@@ -120,6 +149,17 @@ class DashboardAppTests(unittest.TestCase):
         app.button(key="chaos_reset").click().run()
         self.assert_app_has_no_exceptions(app)
         self.assertEqual(app.session_state["device_state"]["chaos"]["stage"], "IDLE")
+
+    def test_sensor_trace_requires_explicit_attachment(self) -> None:
+        app = AppTest.from_file(str(APP_PATH), default_timeout=20).run()
+        app.radio(key="execution_mode").set_value("ESP32 BEHAVIORAL TWIN").run()
+        self.assert_app_has_no_exceptions(app)
+        self.assertTrue(any("No virtual sensor attached" in info.value for info in app.info))
+        self.assertFalse(any("Generic I2C sensor" in markdown.value for markdown in app.markdown))
+
+        app.button(key="twin_sensor_attach").click().run()
+        self.assert_app_has_no_exceptions(app)
+        self.assertTrue(any("Generic I2C sensor" in markdown.value for markdown in app.markdown))
 
     def test_fragment_refresh_intervals_stay_with_their_views(self) -> None:
         tree = ast.parse(APP_PATH.read_text(encoding="utf-8"))

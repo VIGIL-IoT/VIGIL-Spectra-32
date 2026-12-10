@@ -84,6 +84,10 @@ gateway_client_module, _ = _current_module(
     ("GATEWAY_URL", "GatewayUnavailable", "fetch_gateway_snapshot"),
 )
 board_module, _ = _current_module("components.board", ("render_board",))
+twin_ui_module, _ = _current_module(
+    "components.esp32_twin",
+    ("render_execution_mode_selector", "render_behavioral_twin", "render_firmware_emulation"),
+)
 
 BOARD_COMPONENTS = board_definition_module.BOARD_COMPONENTS
 PIN_DEFINITIONS = board_definition_module.PIN_DEFINITIONS
@@ -132,6 +136,8 @@ if (
     st.session_state.device_state = create_initial_state()
 if "active_view" not in st.session_state:
     st.session_state.active_view = "Console"
+if "execution_mode" not in st.session_state:
+    st.session_state.execution_mode = "SECURITY SIMULATION"
 state: DeviceState = st.session_state.device_state
 if "chaos" not in state:
     state["chaos"] = create_initial_chaos_state()
@@ -187,16 +193,39 @@ def render_topbar() -> None:
                 '<span class="sample-stamp">READ ONLY</span></div>',
                 unsafe_allow_html=True,
             )
-        else:
-            threat = str(state["security"]["threat_level"])
+        elif st.session_state.active_view == "Console":
+            execution_mode = st.session_state.get("execution_mode", "SECURITY SIMULATION")
+            mode_labels = {
+                "SECURITY SIMULATION": ("SESSION MODEL", "LIVE CONTROL OFF"),
+                "ESP32 BEHAVIORAL TWIN": ("TWIN MODEL", "NO LIVE DEVICE"),
+                "FIRMWARE EMULATION": ("ESP-EMU BROWSER", "EMULATOR STATE IN TAB"),
+                "LIVE HARDWARE": ("LOCAL USB PROBE", "NO TELEMETRY"),
+            }
+            status_label, scope_label = mode_labels.get(execution_mode, mode_labels["SECURITY SIMULATION"])
+            threat_chip = ""
+            if execution_mode == "SECURITY SIMULATION":
+                threat = str(state["security"]["threat_level"])
+                threat_chip = f'<span class="threat-chip {esc(threat.lower())}">THREAT {esc(threat)}</span>'
             st.markdown(
                 f"""
                 <div class="status-cluster">
-                  <span class="status-chip"><i class="status-dot"></i>SESSION MODEL</span>
-                  <span class="threat-chip {esc(threat.lower())}">THREAT {esc(threat)}</span>
-                  <span class="sample-stamp">LIVE CONTROL OFF</span>
+                  <span class="status-chip"><i class="status-dot"></i>{esc(status_label)}</span>
+                  {threat_chip}
+                  <span class="sample-stamp">{esc(scope_label)}</span>
                 </div>
                 """,
+                unsafe_allow_html=True,
+            )
+        elif st.session_state.active_view == "Hardware":
+            st.markdown(
+                '<div class="status-cluster"><span class="status-chip"><i class="status-dot"></i>LOCAL USB PROBE</span>'
+                '<span class="sample-stamp">NO TELEMETRY</span></div>',
+                unsafe_allow_html=True,
+            )
+        else:
+            st.markdown(
+                '<div class="status-cluster"><span class="status-chip"><i class="status-dot"></i>SESSION MODEL</span>'
+                '<span class="sample-stamp">SIMULATED VIEW</span></div>',
                 unsafe_allow_html=True,
             )
     st.markdown('<div class="topbar-rule"></div>', unsafe_allow_html=True)
@@ -230,6 +259,32 @@ def render_title(view: str) -> None:
             "LOCAL SOFTWARE · READ ONLY",
         ),
     }
+    execution_titles = {
+        "SECURITY SIMULATION": (
+            "SPECTRA-32 Node Console",
+            "Session-local security scenarios for the embedded IoT testbed.",
+            state["node_id"],
+        ),
+        "ESP32 BEHAVIORAL TWIN": (
+            "ESP32 Behavioral Twin",
+            "Evidence-backed classic ESP32 state, documented behavior, and explicit knowledge limits.",
+            "CLASSIC ESP32 · MODEL ONLY",
+        ),
+        "FIRMWARE EMULATION": (
+            "ESP32 Firmware Emulation",
+            "Run a real firmware image with the official Espressif browser emulator.",
+            "ESP-EMU · BROWSER RUNTIME",
+        ),
+        "LIVE HARDWARE": (
+            "ESP32 Live Hardware",
+            "Identify a board on the Python host. Runtime telemetry and device commands are not available.",
+            "LOCAL USB · EXPLICIT PROBE",
+        ),
+    }
+    if view == "Console":
+        titles[view] = execution_titles.get(
+            st.session_state.get("execution_mode"), execution_titles["SECURITY SIMULATION"]
+        )
     title, description, scope = titles[view]
     st.markdown(
         f"""
@@ -1336,8 +1391,17 @@ view = st.session_state.active_view
 render_title(view)
 
 if view == "Console":
-    render_controls()
-    render_overview()
+    execution_mode = twin_ui_module.render_execution_mode_selector()
+    if execution_mode == "SECURITY SIMULATION":
+        render_controls()
+        render_overview()
+    elif execution_mode == "ESP32 BEHAVIORAL TWIN":
+        twin_ui_module.render_behavioral_twin()
+    elif execution_mode == "FIRMWARE EMULATION":
+        twin_ui_module.render_firmware_emulation()
+    else:
+        st.info("USB discovery runs on this Python host only. No firmware telemetry is read and no attack or command is sent to the physical board.")
+        render_hardware_connection()
 elif view == "Events":
     render_metrics()
     render_events_page()

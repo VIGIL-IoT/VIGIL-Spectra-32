@@ -55,6 +55,19 @@ Host process CPU and memory are properties of this computer-run simulator and mu
 
 **Boundary:** this is a software Virtual Node path. It does not provide ESP-IDF telemetry, physical-device data, device-side security controls, authenticated transport, or real-time measurements. Streamlit Community Cloud cannot reach services on a user's computer.
 
+## Unreleased: ESP32 Behavioral Twin
+
+- [x] Add four explicit Console modes while preserving Security Simulation, Chaos Lab, the Virtual Node, Gateway, and hardware probe paths.
+- [x] Add provenance-tagged classic ESP32 boot, GPIO constraint, peripheral capability, sensor-path, network, memory, and RTOS state.
+- [x] Use one JSON capability matrix for the UI and generated documentation.
+- [x] Embed Espressif's official ESP-EMU browser page with a direct-link fallback and a clear cross-origin boundary.
+- [x] Configure pull-request CI to build and merge the vulnerable classic ESP32 firmware and publish a short-lived artifact.
+- [ ] Run hosted Python and ESP-IDF pull-request workflows and review their results.
+- [ ] Run the merged firmware image in the official ESP-EMU browser page and record its own console output separately from SPECTRA's model.
+- [ ] Validate the model against a documented classic ESP32 board and independent instrument readings.
+
+**Boundary:** the Behavioral Twin is an evidence-backed software model, not a gate-level chip simulation. Firmware Emulation runs separately inside ESP-EMU. SPECTRA cannot import the emulator's cross-origin console, register, memory, or virtual-part state. Live Hardware still identifies a chip only and does not stream telemetry or send commands.
+
 ## v0.4: ESP32 hardware validation
 
 - [x] Build the vulnerable ESP-IDF baseline for classic `esp32` with the pinned ESP-IDF 6.1 CI workflow.

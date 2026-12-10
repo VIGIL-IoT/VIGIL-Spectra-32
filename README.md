@@ -14,7 +14,9 @@ SPECTRA-32 is VIGIL-IoT's experimental attack-and-defense testbed for studying I
 
 | Area | Status |
 |---|---|
-| Streamlit console | Session-local security behavior model with board illustration, deterministic scenarios, counters, and event log |
+| Streamlit console | Four explicit execution modes: Security Simulation, ESP32 Behavioral Twin, Firmware Emulation, and Live Hardware |
+| ESP32 Behavioral Twin | Evidence-tagged classic ESP32 boot, GPIO, sensor-path, network, memory, and peripheral capability view; no live runtime measurements are fabricated |
+| Firmware Emulation | Official Espressif ESP-EMU browser page embedded with a direct-link fallback; firmware and runtime stay in the browser, outside SPECTRA's state feed |
 | Edge Gateway | Loopback MQTT ingestion, validated software telemetry, bounded SQLite history, read-only local API, and a separate Streamlit Gateway view |
 | Chaos Lab | Deterministic 10-second failure and recovery simulations, with Vulnerable/Hardened comparison and modeled metrics |
 | Python virtual node | HTTP/virtual LED routes and MQTT command/status flow; emits versioned software-model telemetry without hardware-only metrics |
@@ -22,7 +24,7 @@ SPECTRA-32 is VIGIL-IoT's experimental attack-and-defense testbed for studying I
 | ESP-IDF firmware | Vulnerable classic ESP32 reference builds in ESP-IDF 6.1 CI; physical board validation not recorded |
 | Research experiments | EXP-01 replay and T800 protocols remain plans; EXP-02 is a tested behavioral simulation protocol; no physical runs or measured results exist |
 
-The latest release remains **v0.3.0**. This branch adds an unreleased local Edge Gateway software milestone. Console and Chaos Lab outcomes remain illustrative behavior models, and Virtual Node telemetry is not a physical-device measurement.
+The latest release remains **v0.3.0**. The ESP32 Behavioral Twin is an unreleased software milestone. Security Simulation and Chaos Lab outcomes remain illustrative behavior models, and Virtual Node telemetry is not a physical-device measurement.
 
 ## What runs today
 
@@ -36,6 +38,12 @@ The Hardware view enumerates USB serial ports on the machine running the Python 
 
 The **Chaos Lab** adds a separate, time-based resilience model for MQTT broker outage, Wi-Fi loss, device/firmware crash, sensor failure, network latency, packet loss, memory pressure, and watchdog/task stall. Choose Vulnerable, Hardened, or Compare both; the experiment timeline advances in the browser session and the board view highlights the affected logical path. It performs no network, process, serial, firmware, or GPIO action. Its values and resilience score are model outputs only; see [Chaos Lab scope and metric definitions](docs/CHAOS_LAB.md).
 
+The Console's **ESP32 Behavioral Twin** uses documented classic ESP32 behavior, selected ESP-IDF source, and an explicit per-peripheral capability matrix. It can step an expected boot sequence, inspect and configure modeled GPIO state with classic ESP32 restrictions, attach a virtual sensor annotation, and review the documented network path and unknown runtime state. Modeled settings are session-only and are labeled as such.
+
+**Firmware Emulation** opens Espressif's official ESP-EMU browser build, which runs a selected firmware image inside the browser. Select **ESP32**, load a merged flash image, then press Run in the ESP-EMU panel. Its own console and runtime dashboard show emulator output. SPECTRA does not read that cross-origin panel or claim its values. A merged image can be produced in the ESP-IDF environment with `idf.py build && idf.py merge-bin`; see [the ESP-EMU guide](https://github.com/espressif/esp-emulator/blob/main/docs/guides/BROWSER.md) and the [capability matrix](docs/ESP32_CAPABILITIES.md).
+
+**Live Hardware** currently reuses the explicit host-side chip probe. It identifies a locally attached chip but does not stream firmware telemetry, send attack commands, or control GPIO. A hosted Streamlit app cannot inspect USB devices attached to your computer.
+
 ## Architecture
 
 ```mermaid
@@ -48,7 +56,14 @@ flowchart LR
   Chaos --> ChaosSession[Per-session Chaos state]
   ChaosSession --> Streamlit
   Streamlit --> Board[Interactive board illustration]
-  Streamlit --> Serial[Host USB discovery]
+  Streamlit --> Modes[Four execution modes]
+  Modes --> Security[Security Simulation session model]
+  Modes --> Twin[Evidence-backed ESP32 Behavioral Twin]
+  Modes --> FirmwareEmu[Official ESP-EMU browser page]
+  Modes --> LiveProbe[Explicit host USB chip probe]
+  FirmwareEmu -->|real firmware stays in browser| Emulated[ESP32 state in vendor UI]
+  Twin --> CapabilityData[spectra/twin/capabilities.json]
+  LiveProbe -->|identify only| Serial[Host USB serial device]
 
   subgraph LocalNode["Loopback software lab"]
     Client[HTTP client] <--> API[Python node HTTP API]
@@ -61,8 +76,9 @@ flowchart LR
     ReadAPI -->|Gateway view only| Streamlit
   end
 
-  subgraph FutureHardware["Future hardware path (unverified)"]
-    Firmware[ESP-IDF reference firmware] --> Lab[Isolated ESP32 lab]
+  subgraph PhysicalHardware["Physical hardware path (unverified)"]
+    Firmware[ESP-IDF reference firmware] --> Lab[Owned ESP32 in isolated lab]
+    Lab -.->|physical telemetry is future work| Streamlit
   end
 ```
 
@@ -83,8 +99,9 @@ Run the automated tests:
 
 ```powershell
 uv run --locked --group dev python -m unittest discover -s tests -v
-uv run --locked --group dev python -m compileall -q data services components simulator tests tools
+uv run --locked --group dev python -m compileall -q data services components simulator spectra tests tools
 uv run --locked --group dev python tools/check_docs.py
+uv run --locked --group dev python tools/generate_twin_capabilities.py --check
 ```
 
 The test suite uses local loopback HTTP servers, SQLite, and Streamlit `AppTest`; the MQTT integration test skips when Mosquitto is absent locally and runs with a broker in CI. No test requires a physical board.
@@ -92,7 +109,7 @@ The test suite uses local loopback HTTP servers, SQLite, and Streamlit `AppTest`
 To run the same focused lint and dependency checks as CI:
 
 ```powershell
-uv run --locked --group dev ruff check --select E4,E7,E9,F data services components simulator tests tools
+uv run --locked --group dev ruff check --select E4,E7,E9,F data services components simulator spectra tests tools
 uv run --locked --group dev pip-audit
 ```
 
@@ -155,6 +172,7 @@ Never treat paper-reported results or session-model values as SPECTRA-32 measure
 components/       Streamlit custom board component
 data/             Sample node state, security/chaos scenario catalogs, and board metadata
 services/         Gateway ingestion and API, dashboard client, security and chaos transitions, chip identification
+spectra/twin/     Evidence model, classic ESP32 capabilities, GPIO, boot, sensor, and network behavior
 simulator/
   dashboard/      Streamlit app
   vulnerable/     Separate Python behavior model
@@ -164,15 +182,15 @@ firmware/
   hardened/       Reserved for separate future firmware defenses
 experiments/      EXP-01 replay and EXP-02 chaos resilience protocols; no measured results yet
 lab/              Loopback and future isolated-lab broker configurations
-docs/             Architecture, requirements, protocols, limits, and research
-tests/            Python unit, gateway/HTTP, MQTT integration, and Streamlit UI tests
+docs/             Architecture, capability matrix, requirements, protocols, limits, and research
+tests/            Python unit, twin, gateway/HTTP, MQTT integration, and Streamlit UI tests
 ```
 
 ## Safety and limitations
 
 The desktop broker and node are unauthenticated and loopback-only. Future hardware testing requires an isolated access point with no upstream connection, owned ESP32 hardware, and a reviewed run protocol. Do not expose the example broker or vulnerable firmware to a home, office, campus, public, or Internet-facing network. The initial hardware plan is limited to a board-verified low-voltage LED.
 
-The software model does not emulate ESP32 radio, lwIP, GPIO timing, CPU, RAM, flash, or power. The board map is illustrative, and no hardened firmware or physical experiment is verified. See [Safety and data handling](docs/SAFETY_AND_DATA.md) and [SECURITY.md](SECURITY.md).
+The behavioral twin does not execute firmware. It models documented configuration and expected paths, and marks unknown runtime values as unavailable. ESP-EMU can execute supported firmware separately, but SPECTRA does not import its state. Neither mode reproduces physical RF or measures power, timing, or electrical behavior. The board map is illustrative, and no hardened firmware or physical experiment is verified. See [capability limits](docs/ESP32_CAPABILITIES.md), [Safety and data handling](docs/SAFETY_AND_DATA.md), and [SECURITY.md](SECURITY.md).
 
 ## Contributing and citation
 

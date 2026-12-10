@@ -3,10 +3,17 @@
 ## Current implementation
 
 - Streamlit scenarios operate on one browser session's in-memory state. State is not persisted across restarts or shared across users.
-- Console and Chaos views do not connect to the standalone node, broker, or physical firmware. The separate Gateway view reads a local Edge Gateway snapshot and labels Virtual Node data as software-model telemetry.
+- Security Simulation, ESP32 Behavioral Twin, and Chaos views do not connect to the standalone node, broker, or physical firmware. The separate Gateway view reads a local Edge Gateway snapshot and labels Virtual Node data as software-model telemetry.
+- ESP32 Behavioral Twin state is documented, user-configured, or inferred. The expected boot sequence is not an observed boot. GPIO transitions are session model actions. CPU runtime, register state, FreeRTOS task state, heap usage, DMA contents, and firmware identity remain unavailable until a trace source is connected.
+- The twin's virtual sensor path is an annotation. It does not execute a sensor driver, produce I2C/SPI/UART transactions, generate analog values, or prove downstream ISR, task, application, and network causality.
+- The network path describes documented ESP-IDF layers. It does not execute network traffic or reproduce Wi-Fi MAC, PHY, antenna, interference, or RF behavior.
+- The capability matrix is based on the reviewed ESP-EMU feature guide. Recheck upstream when updating ESP-EMU. The current matrix explicitly marks classic ESP32 DAC, touch, and ULP support as unavailable in ESP-EMU.
+- Firmware Emulation embeds Espressif's cross-origin browser page. Firmware stays in the browser, and SPECTRA does not read the emulator's UART console, registers, GPIO state, memory panel, or virtual part state. If embedding is blocked, the direct official link is available.
+- The ESP-IDF workflow can publish a short-lived merged firmware artifact. Build success alone does not show that the image was run in ESP-EMU or on hardware.
 - Streamlit Community Cloud cannot access local services or USB ports on a user's computer. Its Gateway view reports unavailable unless a gateway runs inside the same host environment; it never substitutes simulated or physical results.
 - The virtual board is a representative ESP32 DevKit-style illustration. Pin labeling and board revisions can differ; it is not a schematic or wiring guide.
 - USB discovery runs on the host that runs Python. Streamlit Cloud cannot enumerate USB hardware attached to a user's computer. Chip identification needs an explicit click, may reset the board, and has only mocked-output unit tests in this repo.
+- Live Hardware mode currently reuses that same explicit host probe. It does not stream telemetry, control GPIO, run attack scenarios against the connected board, or flash firmware.
 - The session's Hardened profile changes modeled flags and outcomes. It is not a real implementation of authentication, TLS, ACLs, replay protection, secure boot, flash encryption, OTA signature checks, rate limiting, or UART lockdown.
 - Sample initial counters and events are illustrative. They are not generated from a real run.
 - Chaos Lab contains eight fixed 10-second behavioral scenarios. A Streamlit fragment refreshes the session view once per second; no execution timing guarantee applies to a physical device.
@@ -21,7 +28,7 @@
 - The node's state is volatile and reset on process restart.
 - HTTP route tests use a fake MQTT publisher. A separate integration test verifies MQTT commands and status with a local Mosquitto process in CI; a local developer broker run was not performed in the audit.
 - The model accepts repeated valid `ON`/`OFF` messages. Its command counter observes repeats; it does not prevent replay.
-- The node is an application-level behavior model. It does not emulate ESP32 radio, lwIP, GPIO timing, CPU, RAM, flash, or power.
+- The Python Virtual Node is an application-level behavior model. It does not emulate ESP32 radio, lwIP, GPIO timing, CPU, RAM, flash, or power. The separate ESP32 Behavioral Twin displays documented behavior but does not execute this node or ESP-IDF firmware.
 - MQTT telemetry contains model-observable state, a virtual command count, uptime, and software provenance. It does not report heap, RSSI, reset reason, task health, sensor values, or firmware version.
 
 ## Local Edge Gateway
@@ -36,6 +43,7 @@
 ## Firmware and hardware
 
 - ESP-IDF 6.1 compiles the classic ESP32 target in CI, but the image has not been flashed or verified on a physical board. No sensor or calibrated measurement device was used in the audit.
+- Typical classic ESP32 development boards use a board-level USB-to-UART bridge. Exact bridge chip, wiring, and connector are board-specific; this is distinct from USB Serial/JTAG built into some later ESP32-family chips.
 - The vulnerable firmware and lab broker lack application authentication and transport encryption. They are unsafe outside an isolated, owned lab.
 - The firmware's HTTP/MQTT output path is separate from dashboard controls. There is no browser-to-board attack command channel or physical event log view.
 - The gateway does not ingest structured serial events from firmware and does not collect physical telemetry. Current hardware identification remains a separate explicit host-side action.

@@ -4,7 +4,7 @@
 
 ## Reference identity
 
-The Streamlit illustration represents a classic ESP32-WROOM-32 style module on a generic development board. It is an explanatory reference, not a scale drawing, electrical schematic, or exact DevKitC pinout. Connector type, USB-to-UART bridge, header population, onboard LED, and flash variant depend on the board and module revision.
+The Streamlit illustration represents a classic ESP32-WROOM-32 style module on a generic development board. It is an explanatory reference, not a scale drawing, electrical schematic, or exact DevKitC pinout. Typical classic ESP32 development boards route their USB connector through a board-level USB-to-UART bridge. Do not describe that connector as USB Serial/JTAG built into the classic ESP32 chip. Exact bridge chip, connector, header population, onboard LED, and flash variant depend on the board and module revision.
 
 The SPI flash label belongs inside the ESP32 module boundary because the module contains its flash storage. Its drawn location is conceptual and does not specify package placement. GPIO6 through GPIO11 are normally used by the module flash interface. GPIO9 remains visible as a reserved reference pad in the drawing and must not be treated as a general output.
 
@@ -29,6 +29,7 @@ GPIO34 through GPIO39 are input-only. The illustration includes GPIO36, GPIO39, 
 |---|---|---|
 | [Espressif ESP-IDF GPIO API reference](https://docs.espressif.com/projects/esp-idf/en/stable/esp32/api-reference/peripherals/gpio.html) | Classic ESP32 target documentation, accessed 2026-11-02 | Strapping pins, GPIO6-GPIO11 flash connection, and GPIO34-GPIO39 input-only behavior |
 | [Espressif ESP32-DevKitC V4 user guide](https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32/esp32-devkitc/user_guide.html) | Specific DevKitC V4 board, accessed 2026-11-02 | Board revision and connector details belong to a specific hardware guide and cannot be generalized to this unidentified board |
+| [Espressif ESP32-DevKitC V4 user guide](https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32/esp32-devkitc/user_guide.html) | Specific DevKitC V4 board, reviewed 2026-12-10 | The board uses its own USB-to-UART bridge; this does not identify the bridge on the project owner's board or imply native USB Serial/JTAG on classic ESP32 |
 | [Espressif esptool boot mode selection](https://docs.espressif.com/projects/esptool/en/latest/esp32/advanced-topics/boot-mode-selection.html) | Classic ESP32 serial boot behavior, accessed 2026-11-02 | GPIO0 reset behavior and the effect of strap levels during download-mode entry |
 | [ESP32-WROOM-32E / ESP32-WROOM-32UE datasheet](https://www.espressif.com/sites/default/files/documentation/esp32-wroom-32e_esp32-wroom-32ue_datasheet_en.pdf) | Module variants, accessed 2026-11-02 | The WROOM module is the relevant packaging boundary; module capabilities and flash options vary by variant |
 

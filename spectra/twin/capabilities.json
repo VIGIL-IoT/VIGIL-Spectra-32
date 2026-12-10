@@ -1,0 +1,473 @@
+{
+  "schema_version": 1,
+  "target": {
+    "soc": "ESP32",
+    "family": "classic ESP32",
+    "module_reference": "ESP32-WROOM-32 style",
+    "cpu_architecture": "Xtensa LX6 dual-core",
+    "scope_note": "Module variants and development boards differ. The selected WROOM reference is not a physical-board identification."
+  },
+  "sources": [
+    {
+      "id": "esp32-gpio",
+      "title": "ESP-IDF 6.1 GPIO and RTC GPIO guide for ESP32",
+      "url": "https://docs.espressif.com/projects/esp-idf/en/stable/esp32/api-reference/peripherals/gpio.html"
+    },
+    {
+      "id": "esp32-startup",
+      "title": "ESP-IDF application startup flow for ESP32",
+      "url": "https://docs.espressif.com/projects/esp-idf/en/stable/esp32/api-guides/startup.html"
+    },
+    {
+      "id": "esp32-lwip",
+      "title": "ESP-IDF lwIP guide for ESP32",
+      "url": "https://docs.espressif.com/projects/esp-idf/en/stable/esp32/api-guides/lwip.html"
+    },
+    {
+      "id": "esp-emulator-features",
+      "title": "Espressif ESP-EMU feature matrix",
+      "url": "https://github.com/espressif/esp-emulator/blob/main/docs/guides/FEATURES.md"
+    },
+    {
+      "id": "esp-emulator-browser",
+      "title": "Espressif ESP-EMU browser guide",
+      "url": "https://github.com/espressif/esp-emulator/blob/main/docs/guides/BROWSER.md"
+    },
+    {
+      "id": "esp-idf-memory",
+      "title": "ESP-IDF memory types",
+      "url": "https://docs.espressif.com/projects/esp-idf/en/stable/esp32/api-guides/memory-types.html"
+    },
+    {
+      "id": "esp-idf-ota",
+      "title": "ESP-IDF OTA rollback and anti-rollback",
+      "url": "https://docs.espressif.com/projects/esp-idf/en/stable/esp32/api-reference/system/ota.html"
+    },
+    {
+      "id": "esp-idf-tools",
+      "title": "ESP-IDF idf.py merge-bin command",
+      "url": "https://docs.espressif.com/projects/esp-idf/en/stable/esp32/api-guides/tools/idf-py.html"
+    },
+    {
+      "id": "esp32-devkitc",
+      "title": "ESP32-DevKitC V4 user guide",
+      "url": "https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32/esp32-devkitc/user_guide.html"
+    }
+  ],
+  "capabilities": [
+    {
+      "id": "gpio",
+      "label": "GPIO, IO MUX, and GPIO Matrix",
+      "public_docs": "DOCUMENTED",
+      "idf_source": "SOURCE_VERIFIED",
+      "register_visibility": "DOCUMENTED; selected runtime registers visible only in ESP-EMU UI",
+      "experimentally_observable": "Pin configuration can be observed in firmware logs, emulator state, or hardware probes",
+      "esp_emulator": "EMULATED",
+      "spectra_support": "BEHAVIORAL_MODEL",
+      "blind_spots": "Twin pin levels and routes are model state unless an emulator or physical observer supplies them. Board wiring is not identified.",
+      "driver_visibility": "Public ESP-IDF driver APIs and implementation are inspectable where source is available; ROM and some binary components remain opaque.",
+      "current_modeled_state": "GPIO metadata is documented. Direction, level, and route changes are session-only model inputs.",
+      "confidence": "high",
+      "proprietary_internals": "Unknown and not inferred by SPECTRA.",
+      "source_refs": [
+        "esp32-gpio",
+        "esp-emulator-features"
+      ]
+    },
+    {
+      "id": "uart",
+      "label": "UART",
+      "public_docs": "DOCUMENTED",
+      "idf_source": "SOURCE_VERIFIED",
+      "register_visibility": "DOCUMENTED; serial output is exposed by ESP-EMU",
+      "experimentally_observable": "Firmware serial output or a physical logic analyzer",
+      "esp_emulator": "EMULATED",
+      "spectra_support": "OFFICIAL_EMULATOR_ONLY",
+      "blind_spots": "SPECTRA does not capture the cross-origin emulator console or host UART signals.",
+      "driver_visibility": "Public ESP-IDF driver APIs and implementation are inspectable where source is available; ROM and some binary components remain opaque.",
+      "current_modeled_state": "No UART signal is modeled by SPECTRA. The emulator console is separate.",
+      "confidence": "high",
+      "proprietary_internals": "Unknown and not inferred by SPECTRA.",
+      "source_refs": [
+        "esp-emulator-features",
+        "esp-emulator-browser"
+      ]
+    },
+    {
+      "id": "i2c",
+      "label": "I2C master",
+      "public_docs": "DOCUMENTED",
+      "idf_source": "SOURCE_VERIFIED",
+      "register_visibility": "DOCUMENTED; full live register state is not imported by SPECTRA",
+      "experimentally_observable": "Firmware output, ESP-EMU virtual parts, or a physical bus analyzer",
+      "esp_emulator": "EMULATED",
+      "spectra_support": "BEHAVIORAL_MODEL",
+      "blind_spots": "The SPECTRA sensor path does not execute a firmware driver or generate bus transactions.",
+      "driver_visibility": "Public ESP-IDF driver APIs and implementation are inspectable where source is available; ROM and some binary components remain opaque.",
+      "current_modeled_state": "The virtual sensor trace is an annotation. No I2C transactions execute.",
+      "confidence": "high",
+      "proprietary_internals": "Unknown and not inferred by SPECTRA.",
+      "source_refs": [
+        "esp-emulator-features",
+        "esp-emulator-browser"
+      ]
+    },
+    {
+      "id": "spi",
+      "label": "SPI master",
+      "public_docs": "DOCUMENTED",
+      "idf_source": "SOURCE_VERIFIED",
+      "register_visibility": "DOCUMENTED; full live register state is not imported by SPECTRA",
+      "experimentally_observable": "ESP-EMU virtual parts or a physical bus analyzer",
+      "esp_emulator": "EMULATED",
+      "spectra_support": "BEHAVIORAL_MODEL",
+      "blind_spots": "SPECTRA does not execute SPI firmware or capture clocked transactions.",
+      "driver_visibility": "Public ESP-IDF driver APIs and implementation are inspectable where source is available; ROM and some binary components remain opaque.",
+      "current_modeled_state": "The virtual sensor trace is an annotation. No SPI transactions execute.",
+      "confidence": "high",
+      "proprietary_internals": "Unknown and not inferred by SPECTRA.",
+      "source_refs": [
+        "esp-emulator-features",
+        "esp-emulator-browser"
+      ]
+    },
+    {
+      "id": "timers",
+      "label": "System and general-purpose timers",
+      "public_docs": "DOCUMENTED",
+      "idf_source": "SOURCE_VERIFIED",
+      "register_visibility": "DOCUMENTED",
+      "experimentally_observable": "Firmware timing output or ESP-EMU trace",
+      "esp_emulator": "EMULATED",
+      "spectra_support": "DOCUMENTED_ONLY",
+      "blind_spots": "No timer register value or wall-clock timing is produced by the behavioral model.",
+      "driver_visibility": "Public ESP-IDF driver APIs and implementation are inspectable where source is available; ROM and some binary components remain opaque.",
+      "current_modeled_state": "Expected and documented behavior only. No timer counter is supplied.",
+      "confidence": "unknown",
+      "proprietary_internals": "Unknown and not inferred by SPECTRA.",
+      "source_refs": [
+        "esp-emulator-features",
+        "esp32-startup"
+      ]
+    },
+    {
+      "id": "watchdogs",
+      "label": "Watchdogs",
+      "public_docs": "DOCUMENTED",
+      "idf_source": "SOURCE_VERIFIED",
+      "register_visibility": "DOCUMENTED",
+      "experimentally_observable": "Reset reason and firmware trace when available",
+      "esp_emulator": "EMULATED",
+      "spectra_support": "DOCUMENTED_ONLY",
+      "blind_spots": "Watchdog timeout, reset cause, and recovery are not simulated as measured events.",
+      "driver_visibility": "Public ESP-IDF driver APIs and implementation are inspectable where source is available; ROM and some binary components remain opaque.",
+      "current_modeled_state": "Documented configuration only. No timeout or reset event is generated.",
+      "confidence": "unknown",
+      "proprietary_internals": "Unknown and not inferred by SPECTRA.",
+      "source_refs": [
+        "esp-emulator-features",
+        "esp32-startup"
+      ]
+    },
+    {
+      "id": "ledc",
+      "label": "LEDC PWM",
+      "public_docs": "DOCUMENTED",
+      "idf_source": "SOURCE_VERIFIED",
+      "register_visibility": "DOCUMENTED",
+      "experimentally_observable": "ESP-EMU or external logic analyzer",
+      "esp_emulator": "EMULATED",
+      "spectra_support": "OFFICIAL_EMULATOR_ONLY",
+      "blind_spots": "No PWM waveform, frequency, duty cycle, or jitter is synthesized by SPECTRA.",
+      "driver_visibility": "Public ESP-IDF driver APIs and implementation are inspectable where source is available; ROM and some binary components remain opaque.",
+      "current_modeled_state": "Capability information only. No PWM waveform or duty cycle is generated.",
+      "confidence": "high",
+      "proprietary_internals": "Unknown and not inferred by SPECTRA.",
+      "source_refs": [
+        "esp-emulator-features"
+      ]
+    },
+    {
+      "id": "rmt",
+      "label": "Remote Control peripheral",
+      "public_docs": "DOCUMENTED",
+      "idf_source": "SOURCE_VERIFIED",
+      "register_visibility": "DOCUMENTED",
+      "experimentally_observable": "ESP-EMU virtual parts or external timing equipment",
+      "esp_emulator": "EMULATED",
+      "spectra_support": "OFFICIAL_EMULATOR_ONLY",
+      "blind_spots": "SPECTRA does not generate or time RMT waveforms.",
+      "driver_visibility": "Public ESP-IDF driver APIs and implementation are inspectable where source is available; ROM and some binary components remain opaque.",
+      "current_modeled_state": "Capability information only. No RMT waveform or timing is generated.",
+      "confidence": "high",
+      "proprietary_internals": "Unknown and not inferred by SPECTRA.",
+      "source_refs": [
+        "esp-emulator-features",
+        "esp-emulator-browser"
+      ]
+    },
+    {
+      "id": "mcpwm",
+      "label": "MCPWM",
+      "public_docs": "DOCUMENTED",
+      "idf_source": "SOURCE_VERIFIED",
+      "register_visibility": "DOCUMENTED",
+      "experimentally_observable": "ESP-EMU or external logic analyzer",
+      "esp_emulator": "EMULATED",
+      "spectra_support": "OFFICIAL_EMULATOR_ONLY",
+      "blind_spots": "No physical motor, servo, PWM output, or safety interlock is modeled as real.",
+      "driver_visibility": "Public ESP-IDF driver APIs and implementation are inspectable where source is available; ROM and some binary components remain opaque.",
+      "current_modeled_state": "Capability information only. No motor, servo, or PWM output is generated.",
+      "confidence": "high",
+      "proprietary_internals": "Unknown and not inferred by SPECTRA.",
+      "source_refs": [
+        "esp-emulator-features"
+      ]
+    },
+    {
+      "id": "i2s",
+      "label": "I2S",
+      "public_docs": "DOCUMENTED",
+      "idf_source": "SOURCE_VERIFIED",
+      "register_visibility": "DOCUMENTED",
+      "experimentally_observable": "ESP-EMU virtual audio parts or external audio equipment",
+      "esp_emulator": "EMULATED",
+      "spectra_support": "OFFICIAL_EMULATOR_ONLY",
+      "blind_spots": "SPECTRA does not synthesize or record audio samples.",
+      "driver_visibility": "Public ESP-IDF driver APIs and implementation are inspectable where source is available; ROM and some binary components remain opaque.",
+      "current_modeled_state": "Capability information only. No audio samples or DMA data are generated.",
+      "confidence": "high",
+      "proprietary_internals": "Unknown and not inferred by SPECTRA.",
+      "source_refs": [
+        "esp-emulator-features",
+        "esp-emulator-browser"
+      ]
+    },
+    {
+      "id": "adc",
+      "label": "ADC one-shot reads",
+      "public_docs": "DOCUMENTED",
+      "idf_source": "SOURCE_VERIFIED",
+      "register_visibility": "DOCUMENTED",
+      "experimentally_observable": "ESP-EMU virtual analog part or physical voltage measurement",
+      "esp_emulator": "PARTIAL",
+      "spectra_support": "BEHAVIORAL_MODEL",
+      "blind_spots": "ESP-EMU documents one-shot ADC support; analog accuracy, noise, calibration, and continuous mode are not implied.",
+      "driver_visibility": "Public ESP-IDF driver APIs and implementation are inspectable where source is available; ROM and some binary components remain opaque.",
+      "current_modeled_state": "Capability information only. No analog sample or calibrated voltage is generated.",
+      "confidence": "medium",
+      "proprietary_internals": "Analog circuit behavior, calibration, and device-specific variation are not modeled.",
+      "source_refs": [
+        "esp-emulator-features",
+        "esp-emulator-browser"
+      ]
+    },
+    {
+      "id": "dac",
+      "label": "DAC",
+      "public_docs": "DOCUMENTED",
+      "idf_source": "SOURCE_VERIFIED",
+      "register_visibility": "DOCUMENTED",
+      "experimentally_observable": "Physical voltage measurement required",
+      "esp_emulator": "UNSUPPORTED",
+      "spectra_support": "DOCUMENTED_ONLY",
+      "blind_spots": "ESP-EMU does not emulate the classic ESP32 DAC. No analog output is produced by SPECTRA.",
+      "driver_visibility": "Public ESP-IDF driver APIs and implementation are inspectable where source is available; ROM and some binary components remain opaque.",
+      "current_modeled_state": "Documented support only. No analog output is available in ESP-EMU or SPECTRA.",
+      "confidence": "unknown",
+      "proprietary_internals": "Analog circuit behavior, calibration, and device-specific variation are not modeled.",
+      "source_refs": [
+        "esp-emulator-features"
+      ]
+    },
+    {
+      "id": "touch",
+      "label": "Capacitive touch",
+      "public_docs": "DOCUMENTED",
+      "idf_source": "SOURCE_VERIFIED",
+      "register_visibility": "DOCUMENTED",
+      "experimentally_observable": "Physical sensor measurement required",
+      "esp_emulator": "UNSUPPORTED",
+      "spectra_support": "DOCUMENTED_ONLY",
+      "blind_spots": "ESP-EMU does not emulate classic ESP32 touch. Analog capacitance behavior is not modeled.",
+      "driver_visibility": "Public ESP-IDF driver APIs and implementation are inspectable where source is available; ROM and some binary components remain opaque.",
+      "current_modeled_state": "Documented support only. No capacitance or touch value is generated.",
+      "confidence": "unknown",
+      "proprietary_internals": "Analog circuit behavior, calibration, and device-specific variation are not modeled.",
+      "source_refs": [
+        "esp-emulator-features"
+      ]
+    },
+    {
+      "id": "rtc",
+      "label": "RTC controller and RTC IO",
+      "public_docs": "DOCUMENTED",
+      "idf_source": "SOURCE_VERIFIED",
+      "register_visibility": "DOCUMENTED; partial runtime visibility in ESP-EMU",
+      "experimentally_observable": "Firmware wake-up events, emulator, or hardware trace",
+      "esp_emulator": "PARTIAL",
+      "spectra_support": "DOCUMENTED_ONLY",
+      "blind_spots": "ESP-EMU documents timer and GPIO wake behavior; other wake sources differ and require target-specific checks.",
+      "driver_visibility": "Public ESP-IDF driver APIs and implementation are inspectable where source is available; ROM and some binary components remain opaque.",
+      "current_modeled_state": "Expected boot and wake documentation only. No sleep or wake transition is run.",
+      "confidence": "unknown",
+      "proprietary_internals": "Unknown and not inferred by SPECTRA.",
+      "source_refs": [
+        "esp-emulator-features",
+        "esp32-startup"
+      ]
+    },
+    {
+      "id": "ulp",
+      "label": "ULP coprocessor",
+      "public_docs": "DOCUMENTED",
+      "idf_source": "SOURCE_VERIFIED",
+      "register_visibility": "DOCUMENTED",
+      "experimentally_observable": "Firmware trace or physical hardware required",
+      "esp_emulator": "UNSUPPORTED",
+      "spectra_support": "DOCUMENTED_ONLY",
+      "blind_spots": "The classic ESP32 ULP coprocessor is not emulated by ESP-EMU.",
+      "driver_visibility": "Public ESP-IDF driver APIs and implementation are inspectable where source is available; ROM and some binary components remain opaque.",
+      "current_modeled_state": "Documented support only. No ULP firmware runs in this twin.",
+      "confidence": "unknown",
+      "proprietary_internals": "Unknown and not inferred by SPECTRA.",
+      "source_refs": [
+        "esp-emulator-features"
+      ]
+    },
+    {
+      "id": "dma",
+      "label": "GDMA and peripheral DMA paths",
+      "public_docs": "DOCUMENTED",
+      "idf_source": "SOURCE_VERIFIED",
+      "register_visibility": "DOCUMENTED; live buffer and descriptor state is not imported by SPECTRA",
+      "experimentally_observable": "Firmware trace, emulator memory view, or hardware trace",
+      "esp_emulator": "PARTIAL",
+      "spectra_support": "DOCUMENTED_ONLY",
+      "blind_spots": "DMA behavior is peripheral and firmware dependent; no descriptor or buffer values are fabricated.",
+      "driver_visibility": "Public ESP-IDF driver APIs and implementation are inspectable where source is available; ROM and some binary components remain opaque.",
+      "current_modeled_state": "Capability information only. No descriptors, buffers, or transfer events are generated.",
+      "confidence": "unknown",
+      "proprietary_internals": "Unknown and not inferred by SPECTRA.",
+      "source_refs": [
+        "esp-emulator-features"
+      ]
+    },
+    {
+      "id": "cpu_registers",
+      "label": "Xtensa LX6 cores and registers",
+      "public_docs": "DOCUMENTED",
+      "idf_source": "PARTIAL; ROM and binary components are not all source available",
+      "register_visibility": "ESP-EMU browser dashboard exposes selected core registers and memory views",
+      "experimentally_observable": "ESP-EMU or a debugger trace",
+      "esp_emulator": "EMULATED",
+      "spectra_support": "OFFICIAL_EMULATOR_ONLY",
+      "blind_spots": "SPECTRA cannot inspect the cross-origin emulator dashboard. Hidden pipelines and transistor-level state remain unknown.",
+      "driver_visibility": "Public ESP-IDF driver APIs and implementation are inspectable where source is available; ROM and some binary components remain opaque.",
+      "current_modeled_state": "Dual-core topology is documented. Program counters and register values are unavailable in SPECTRA.",
+      "confidence": "high",
+      "proprietary_internals": "Undocumented Xtensa implementation details below the architectural model are treated as proprietary or unknown.",
+      "source_refs": [
+        "esp-emulator-features",
+        "esp-emulator-browser",
+        "esp32-startup"
+      ]
+    },
+    {
+      "id": "freertos_tasks",
+      "label": "FreeRTOS tasks and scheduler",
+      "public_docs": "DOCUMENTED",
+      "idf_source": "SOURCE_VERIFIED",
+      "register_visibility": "Task trace is available through ESP-EMU host trace; not imported into SPECTRA",
+      "experimentally_observable": "Firmware trace, emulator trace, or debugger",
+      "esp_emulator": "FIRMWARE_EXECUTES",
+      "spectra_support": "UNAVAILABLE_WITHOUT_TRACE",
+      "blind_spots": "Task names, priority, state, stack, and scheduler timing are unknown until firmware emits or exports a trace.",
+      "driver_visibility": "Public ESP-IDF driver APIs and implementation are inspectable where source is available; ROM and some binary components remain opaque.",
+      "current_modeled_state": "Task list, priority, state, stack, and scheduler timing are unavailable without a firmware trace.",
+      "confidence": "unknown",
+      "proprietary_internals": "Unknown and not inferred by SPECTRA.",
+      "source_refs": [
+        "esp32-startup",
+        "esp-emulator-features"
+      ]
+    },
+    {
+      "id": "memory",
+      "label": "IRAM, DRAM, flash mapping, and heap",
+      "public_docs": "DOCUMENTED",
+      "idf_source": "SOURCE_VERIFIED",
+      "register_visibility": "ESP-EMU exposes an address-based memory view; SPECTRA does not receive it",
+      "experimentally_observable": "Emulator memory view, firmware heap APIs, or debugger",
+      "esp_emulator": "EMULATED",
+      "spectra_support": "DOCUMENTED_ONLY",
+      "blind_spots": "Addresses, mapping, occupancy, and heap usage depend on firmware and chip configuration.",
+      "driver_visibility": "Public ESP-IDF driver APIs and implementation are inspectable where source is available; ROM and some binary components remain opaque.",
+      "current_modeled_state": "Memory region names are documented. Address map and runtime occupancy are not populated.",
+      "confidence": "unknown",
+      "proprietary_internals": "Unknown and not inferred by SPECTRA.",
+      "source_refs": [
+        "esp-idf-memory",
+        "esp-emulator-browser"
+      ]
+    },
+    {
+      "id": "wifi",
+      "label": "Wi-Fi stack and 2.4 GHz connection",
+      "public_docs": "DOCUMENTED",
+      "idf_source": "PARTIAL; some radio components are binary",
+      "register_visibility": "Selected public configuration and event state; not low-level radio internals",
+      "experimentally_observable": "ESP-EMU network panel, firmware events, or RF equipment",
+      "esp_emulator": "EMULATED",
+      "spectra_support": "BEHAVIORAL_MODEL",
+      "blind_spots": "Emulated Wi-Fi is not physical RF. MAC, PHY, antenna, interference, and RF measurements are not supplied by this twin.",
+      "driver_visibility": "Public ESP-IDF driver APIs and implementation are inspectable where source is available; ROM and some binary components remain opaque.",
+      "current_modeled_state": "The software network stack path is documented. No radio association, RSSI, packet, or RF state is populated.",
+      "confidence": "high",
+      "proprietary_internals": "Controller implementation and low-level radio behavior are partially opaque and are not inferred.",
+      "source_refs": [
+        "esp32-lwip",
+        "esp-emulator-features",
+        "esp-emulator-browser"
+      ]
+    },
+    {
+      "id": "ble",
+      "label": "Bluetooth LE",
+      "public_docs": "DOCUMENTED",
+      "idf_source": "PARTIAL; host and controller components vary by configuration",
+      "register_visibility": "No SPECTRA runtime register feed",
+      "experimentally_observable": "ESP-EMU virtual controller or physical Bluetooth adapter",
+      "esp_emulator": "EMULATED",
+      "spectra_support": "OFFICIAL_EMULATOR_ONLY",
+      "blind_spots": "SPECTRA does not model over-the-air behavior, real controller state, or nearby devices.",
+      "driver_visibility": "Public ESP-IDF driver APIs and implementation are inspectable where source is available; ROM and some binary components remain opaque.",
+      "current_modeled_state": "Capability information only. No Bluetooth link or controller state is modeled.",
+      "confidence": "high",
+      "proprietary_internals": "Controller implementation and low-level radio behavior are partially opaque and are not inferred.",
+      "source_refs": [
+        "esp-emulator-features",
+        "esp-emulator-browser"
+      ]
+    },
+    {
+      "id": "sensor_parts",
+      "label": "Virtual sensor co-simulation",
+      "public_docs": "DOCUMENTED",
+      "idf_source": "SOURCE_VERIFIED",
+      "register_visibility": "Part state is available in ESP-EMU browser examples",
+      "experimentally_observable": "ESP-EMU browser virtual parts; no physical measurement",
+      "esp_emulator": "EMULATED",
+      "spectra_support": "INFERRED_TRACE_ONLY",
+      "blind_spots": "SPECTRA's sensor path is an annotated model and is not connected to ESP-EMU's cross-origin virtual-part state.",
+      "driver_visibility": "Public ESP-IDF driver APIs and implementation are inspectable where source is available; ROM and some binary components remain opaque.",
+      "current_modeled_state": "The user-selected sensor path is an annotation and is not connected to ESP-EMU virtual-part state.",
+      "confidence": "medium",
+      "proprietary_internals": "Unknown and not inferred by SPECTRA.",
+      "source_refs": [
+        "esp-emulator-features",
+        "esp-emulator-browser"
+      ]
+    }
+  ]
+}
